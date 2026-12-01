@@ -78,7 +78,7 @@ Both the normal map and its autotest variant are attached to the release. Each t
 
 To run it: **Single Player → Custom Game**, pick the `-autotest` map, and start. Then leave it alone: do not pick a hero (the report warns if the host slot gets one). No chat commands are needed.
 
-Both maps are over Warcraft III 1.26's 8 MB limit for LAN / Battle.net games, so they only run in single-player.
+Warcraft III 1.26 refuses maps over 8 MB (single-player just returns to the lobby when Start is pressed), so `build.py` fails a build that exceeds 8 MiB. The map is packed with one MPQ sector per file, as the original DotA AI maps are, which keeps it around 7.5 MB.
 
 ### Telemetry
 
@@ -133,6 +133,7 @@ The single source of truth for the release version is the top-level **`VERSION`*
 | `src/_hm3w.bin` | the 512-byte map (lobby) header. |
 | `build.py` | packs `src/` into a playable `.w3x`. |
 | `tools/` | build helpers: `w3x.py` (MPQ read/write), `release.py` (version/name), `publish_test.py` (test prereleases), `autotest.py` (autotest map variant), `autotest_report.py` (telemetry reports), bundled StormLib (`libstorm.so` Linux x86-64, `libstorm.dylib` macOS arm64, MIT-licensed [StormLib](https://github.com/ladislav-zezula/StormLib) `d60b7e6`). |
+| `tools/tga2blp.py` | converts images to the game's BLP1 JPEG format, used for the loading screen (needs Pillow: `python3 -m venv .venv && .venv/bin/pip install pillow`). |
 | `tests/` | unit tests for the tools (`python3 -m unittest discover -s tests`). |
 | `build/` | build output and collected autotest runs (git-ignored). |
 | `VERSION` | the release version string. |

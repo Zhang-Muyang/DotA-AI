@@ -1,4 +1,4 @@
-import os, sys, tempfile, unittest
+import os, struct, sys, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -83,6 +83,28 @@ class AutotestMapTest(unittest.TestCase):
         run = ReportTest.run_of(self, ["H t=0 v=x at=1 new=0 mode=ap", snap(300, 1, c=0)])
         self.assertEqual(run.human_heroes(), [(1, "Crystal Maiden", 300)])
         self.assertIn("A/B comparison is unfair", ar.report(run))
+
+try:
+    from PIL import Image
+    import tga2blp
+except ImportError:
+    Image = None
+
+
+@unittest.skipIf(Image is None, "Pillow not installed (use .venv/bin/python)")
+class BlpTest(unittest.TestCase):
+    def test_round_trip_keeps_colours_and_writes_full_mip_chain(self):
+        img = Image.new("RGB", (64, 32))
+        img.putdata([(x * 4, y * 8, 200) for y in range(32) for x in range(64)])
+        blp = tga2blp.encode(img, quality=95)
+        self.assertEqual(blp[:4], b"BLP1")
+        sizes = struct.unpack_from("<16I", blp, 92)
+        self.assertEqual(sum(1 for s in sizes if s), 7)            # 64x32 down to 1x1
+        out = tga2blp.decode(blp)
+        diff = [abs(a - b) for p, q in zip(img.getdata(), out.getdata()) for a, b in zip(p, q[:3])]
+        self.assertLess(sum(diff) / len(diff), 4)
+        self.assertEqual(out.getextrema()[3], (255, 255))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,3 +13,6 @@ __pycache__/
 # Editors
 .vscode/
 .idea/
+
+# Local Python env (asset tools)
+.venv/

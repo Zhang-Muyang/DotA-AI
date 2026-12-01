@@ -12,9 +12,20 @@ Set DOTA_AI_BUILD_LABEL to tag a test build, e.g. DOTA_AI_BUILD_LABEL=t1 -> "Dot
 import sys, os, tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "tools"))
-from w3x import Archive
+from w3x import Archive, LARGE_SECTOR_SIZE
 import release
 import autotest
+
+# Warcraft III 1.26 refuses maps over 8 MB: LAN/Battle.net reports "too large", single-player
+# silently returns to the lobby when Start is pressed.
+MAX_MAP_BYTES = 8 * 1024 * 1024
+
+
+def size_problem(path):
+    size = os.path.getsize(path)
+    if size > MAX_MAP_BYTES:
+        return f"{os.path.basename(path)} is {size:,} bytes, over the {MAX_MAP_BYTES:,}-byte limit of Warcraft III 1.26"
+    return None
 
 
 def build(src_dir, out_w3x, transform=None):
@@ -24,7 +35,7 @@ def build(src_dir, out_w3x, transform=None):
     if len(hdr) != 512 or hdr[:4] != b"HM3W":
         raise ValueError(f"{src_dir}/_hm3w.bin: expected a 512-byte HM3W map header")
     tmp_mpq = out_w3x + ".mpqtmp"
-    a = Archive.create(tmp_mpq, max_files=len(files) + 16)
+    a = Archive.create(tmp_mpq, max_files=len(files) + 16, sector_size=LARGE_SECTOR_SIZE)
     written = 0
     for f in files:
         disk = os.path.join(src_dir, f.replace("\\", "/"))
@@ -96,10 +107,11 @@ def _verify_in(src, want_list, want, out1, out2):
     a1.close(); a2.close()
     hdr = release.read_hm3w_name(out1)
     hdr_ok = hdr == release.header_name()
-    ok = faithful and set_ok and deterministic and name_ok and hdr_ok
+    too_big = size_problem(out1)
+    ok = faithful and set_ok and deterministic and name_ok and hdr_ok and not too_big
     extra = sorted(set(s1.keys()) - want); missing = sorted(want - set(s1.keys()))
     print(f"built {n} files; faithful={faithful} complete={set_ok} deterministic={deterministic} "
-          f"named={name_ok and hdr_ok} ({release.release_name()})"
+          f"named={name_ok and hdr_ok} size_ok={not too_big} ({os.path.getsize(out1):,} bytes, {release.release_name()})"
           + (f" extra={extra} missing={missing}" if not set_ok else ""))
     return ok
 
@@ -119,6 +131,7 @@ if __name__ == "__main__":
         arc = Archive(out)
         problems = autotest.check(arc)
         arc.close()
+        problems += [p for p in [size_problem(out)] if p]
         if problems:
             print("AUTOTEST:", "; ".join(problems)); sys.exit(1)
         print(f"built {out}: {n} files (autotest; in-game name: {release.release_name()})")
@@ -133,5 +146,7 @@ if __name__ == "__main__":
         out = os.path.join(here, "build", f"{release.release_name()}.w3x")
         n = build(src, out)
         print(f"built {out}: {n} files (in-game name: {release.release_name()})")
+        if size_problem(out):
+            print("SIZE:", size_problem(out)); sys.exit(1)
     else:
         print(__doc__); sys.exit(1)

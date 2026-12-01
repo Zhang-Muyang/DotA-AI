@@ -1301,7 +1301,7 @@ Units\Creeps\GolemStatue\GolemStatue.mdx
 Units\Creeps\GolemStatue\GolemStatue_portrait.mdx
 units\undead\Skeleton\Skeleton_portrait.mdx
 DekanModles\DekanGoku_Portrait.mdx
-LoadingScreenTL.tga
-LoadingScreenTR.tga
-LoadingScreenBL.tga
-LoadingScreenBR.tga
+LoadingScreenTL.blp
+LoadingScreenTR.blp
+LoadingScreenBL.blp
+LoadingScreenBR.blp

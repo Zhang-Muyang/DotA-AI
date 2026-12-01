@@ -43,6 +43,17 @@ S.SFileOpenArchive.restype = ctypes.c_int
 S.SFileCreateArchive.argtypes = [ctypes.c_char_p, ctypes.c_uint, ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)]
 S.SFileCreateArchive.restype = ctypes.c_int
 S.SFileCloseArchive.argtypes = [ctypes.c_void_p]
+
+
+class SFILE_CREATE_MPQ(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("dwMpqVersion", ctypes.c_uint), ("pvUserData", ctypes.c_void_p),
+                ("cbUserData", ctypes.c_uint), ("dwStreamFlags", ctypes.c_uint), ("dwFileFlags1", ctypes.c_uint),
+                ("dwFileFlags2", ctypes.c_uint), ("dwFileFlags3", ctypes.c_uint), ("dwAttrFlags", ctypes.c_uint),
+                ("dwSectorSize", ctypes.c_uint), ("dwRawChunkSize", ctypes.c_uint), ("dwMaxFileCount", ctypes.c_uint)]
+
+
+S.SFileCreateArchive2.argtypes = [ctypes.c_char_p, ctypes.POINTER(SFILE_CREATE_MPQ), ctypes.POINTER(ctypes.c_void_p)]
+S.SFileCreateArchive2.restype = ctypes.c_int
 S.SFileOpenFileEx.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)]
 S.SFileOpenFileEx.restype = ctypes.c_int
 S.SFileGetFileSize.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint)]
@@ -80,6 +91,11 @@ MPQ_FILE_REPLACEEXISTING = 0x80000000
 MPQ_COMPRESSION_ZLIB = 0x02
 MPQ_CREATE_ARCHIVE_V1 = 0x00000000
 MPQ_CREATE_LISTFILE = 0x00100000
+MPQ_FILE_DEFAULT_INTERNAL = 0xFFFFFFFF
+DEFAULT_SECTOR_SIZE = 0x1000
+# One sector per file, as in the original DotA AI maps (MPQ block size 15). Each file is then
+# compressed as a whole instead of in 4 KB pieces, which makes the map about 20% smaller.
+LARGE_SECTOR_SIZE = 0x1000000
 SFILE_INVALID_SIZE = 0xFFFFFFFF
 
 
@@ -95,13 +111,16 @@ class Archive:
         self.path = path
 
     @classmethod
-    def create(cls, path, max_files, flags=MPQ_CREATE_ARCHIVE_V1 | MPQ_CREATE_LISTFILE):
-        """Create a new empty MPQ (written at file offset 0). max_files sizes the hash
-        table (rounded up to a power of two)."""
+    def create(cls, path, max_files, sector_size=DEFAULT_SECTOR_SIZE):
+        """Create a new empty MPQ v1 archive with a (listfile) (written at file offset 0).
+        max_files sizes the hash table (rounded up to a power of two)."""
         if os.path.exists(path):
             os.remove(path)
         h = ctypes.c_void_p()
-        if not S.SFileCreateArchive(path.encode(), flags, max_files, ctypes.byref(h)):
+        info = SFILE_CREATE_MPQ(cbSize=ctypes.sizeof(SFILE_CREATE_MPQ), dwMpqVersion=0,
+                                dwFileFlags1=MPQ_FILE_DEFAULT_INTERNAL, dwSectorSize=sector_size,
+                                dwMaxFileCount=max_files)
+        if not S.SFileCreateArchive2(path.encode(), ctypes.byref(info), ctypes.byref(h)):
             raise OSError(f"create archive failed err={_err()} path={path}")
         self = cls.__new__(cls)
         self.h = h
