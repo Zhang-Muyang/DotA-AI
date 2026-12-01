@@ -24,9 +24,19 @@ def _preload_libstdcpp():
                 continue
 
 
-_preload_libstdcpp()
 _DIR = os.path.dirname(os.path.abspath(__file__))
-S = ctypes.CDLL(os.path.join(_DIR, "libstorm.so"), use_errno=True)
+
+
+def _stormlib_path():
+    """$STORMLIB_PATH, else the bundled build for this platform (macOS arm64 or Linux x86-64)."""
+    if os.environ.get("STORMLIB_PATH"):
+        return os.environ["STORMLIB_PATH"]
+    return os.path.join(_DIR, "libstorm.dylib" if sys.platform == "darwin" else "libstorm.so")
+
+
+if sys.platform != "darwin":
+    _preload_libstdcpp()
+S = ctypes.CDLL(_stormlib_path(), use_errno=True)
 
 S.SFileOpenArchive.argtypes = [ctypes.c_char_p, ctypes.c_uint, ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)]
 S.SFileOpenArchive.restype = ctypes.c_int

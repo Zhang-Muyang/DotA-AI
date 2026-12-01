@@ -30,19 +30,30 @@ The map is kept as a **fully version-controlled source tree** (`src/`) and packe
 ## Requirements
 
 - **Warcraft III: The Frozen Throne**, patch **1.26a** recommended (works on the 1.2x line).
-- To build the map from source: **Python 3.8+** on Linux x86-64 (a StormLib build is bundled in `tools/`).
+- To build the map from source: **Python 3.8+** on Linux x86-64 or macOS arm64 (StormLib builds for both are bundled in `tools/`; set `STORMLIB_PATH` to use another build).
 
 ---
 
 ## Building from source
 
 ```bash
-python3 build.py            # builds "DotA v6.83d AI <version>.w3x" next to the repo
+python3 build.py            # builds build/"DotA v6.83d AI <version>.w3x" (build/ is git-ignored)
 python3 build.py --verify   # builds twice and checks integrity (faithful/complete/deterministic/named)
 python3 build.py src OUT.w3x   # build a source tree to a specific output path
+DOTA_AI_BUILD_LABEL=t1 python3 build.py   # test build named "DotA v6.83d AI <version>-t1"
 ```
 
 The build is deterministic and self-contained: it archives everything in `src/` (ordered by `src/_filelist.txt`) into a fresh map archive and applies the map header from `src/_hm3w.bin`.
+
+### Publishing test builds
+
+```bash
+python3 tools/publish_test.py -m "what changed / what to test"   # verify, build, publish
+python3 tools/publish_test.py --dry-run                          # build only, print the gh commands
+python3 tools/publish_test.py --prune 10                         # also keep only the newest 10 test releases
+```
+
+Each test build gets a label (default `t<MMDD>-<HHMM>`) appended to the version, so its lobby name and file name differ from other builds. It is published as a GitHub **prerelease** tagged `test/v<version>-<label>` at the current HEAD, which must be committed and pushed. Requires the GitHub CLI (`gh`) with push access to the repository.
 
 ---
 
@@ -69,7 +80,8 @@ The single source of truth for the release version is the top-level **`VERSION`*
 | `src/_filelist.txt` | archive file order used when packing. |
 | `src/_hm3w.bin` | the 512-byte map (lobby) header. |
 | `build.py` | packs `src/` into a playable `.w3x`. |
-| `tools/` | build helpers: `w3x.py` (MPQ read/write), `release.py` (version/name), bundled `libstorm.so`. |
+| `tools/` | build helpers: `w3x.py` (MPQ read/write), `release.py` (version/name), `publish_test.py` (test prereleases), bundled StormLib (`libstorm.so` Linux x86-64, `libstorm.dylib` macOS arm64, MIT-licensed [StormLib](https://github.com/ladislav-zezula/StormLib) `d60b7e6`). |
+| `build/` | build output (git-ignored). |
 | `VERSION` | the release version string. |
 
 ---

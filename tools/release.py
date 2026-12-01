@@ -12,11 +12,14 @@ NAME_FILES = ("war3map.wts", "war3mapskin.txt")
 
 HM3W_MAGIC = b"HM3W"
 HEADER_SIZE = 512
+BUILD_LABEL_ENV = "DOTA_AI_BUILD_LABEL"  # optional test-build suffix, e.g. "t1130-2205" -> "1.57-t1130-2205"
 
 
 def version():
-    """Version string from the VERSION file, e.g. '1.57'."""
-    return open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip()
+    """Version string from the VERSION file, e.g. '1.57', plus the optional test-build label."""
+    base = open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip()
+    label = os.environ.get(BUILD_LABEL_ENV, "").strip()
+    return f"{base}-{label}" if label else base
 
 
 def release_name():

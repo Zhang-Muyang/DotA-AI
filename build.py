@@ -2,11 +2,13 @@
 """Pack the source tree in src/ into a playable Warcraft III (.w3x) map.
 
 Usage:
-  python3 build.py                     # build src/ -> ../<map name>.w3x
+  python3 build.py                     # build src/ -> build/<map name>.w3x
   python3 build.py <src_dir> <out.w3x> # build a source tree to a specific path
   python3 build.py --verify            # build twice and check output integrity
+
+Set DOTA_AI_BUILD_LABEL to tag a test build, e.g. DOTA_AI_BUILD_LABEL=t1 -> "DotA v6.83d AI 1.57-t1".
 """
-import sys, os
+import sys, os, tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "tools"))
 from w3x import Archive
@@ -69,7 +71,11 @@ def verify():
         print("NAME:", "; ".join(name_problems)); return False
     want_list = [l.strip() for l in open(os.path.join(src, "_filelist.txt")) if l.strip()]
     want = {w.lower() for w in want_list}
-    out1, out2 = "/tmp/_build_verify1.w3x", "/tmp/_build_verify2.w3x"
+    with tempfile.TemporaryDirectory(prefix="dota_build_verify_") as tmp:
+        return _verify_in(src, want_list, want, os.path.join(tmp, "a.w3x"), os.path.join(tmp, "b.w3x"))
+
+
+def _verify_in(src, want_list, want, out1, out2):
     n = build(src, out1); build(src, out2)
     a1, a2 = Archive(out1), Archive(out2)
     s1 = {f.lower(): f for f in a1.list() if f.lower() != "(listfile)"}
@@ -108,7 +114,8 @@ if __name__ == "__main__":
         problems = check_name(src)
         if problems:
             print("NAME:", "; ".join(problems)); sys.exit(1)
-        out = os.path.join(here, "..", f"{release.release_name()}.w3x")
+        os.makedirs(os.path.join(here, "build"), exist_ok=True)
+        out = os.path.join(here, "build", f"{release.release_name()}.w3x")
         n = build(src, out)
         print(f"built {out}: {n} files (in-game name: {release.release_name()})")
     else:
