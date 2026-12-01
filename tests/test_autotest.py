@@ -1,0 +1,73 @@
+import os, sys, tempfile, unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import autotest
+import autotest_report as ar
+
+
+def preload_file(lines):
+    body = "".join(f'\tcall Preload( "{l}" )\n' for l in lines)
+    return f"function PreloadFiles takes nothing returns nothing\n\n\tcall PreloadStart()\n{body}\tcall PreloadEnd( 0.0 )\n\nendfunction\n"
+
+
+def snap(t, p, x=0, y=0, te=None, td=None, sc=0, c=1, al=1, name="Crystal Maiden"):
+    te = t if te is None else te
+    td = te if td is None else td
+    return (f"S t={t} p={p} c={c} lv=5 k=1 d=2 a=0 cs=10 dn=1 nk=0 g=300 st=1 al={al} hp=50 mp=40 "
+            f"x={x} y={y} sc={sc} te={te} td={td} n={name}")
+
+
+class ReportTest(unittest.TestCase):
+    def run_of(self, lines):
+        fd, path = tempfile.mkstemp(suffix=".txt")
+        with os.fdopen(fd, "w") as f:
+            f.write(preload_file(lines))
+        self.addCleanup(os.remove, path)
+        return ar.Run(path)
+
+    def test_parse_keeps_hero_name_with_spaces(self):
+        run = self.run_of(["H t=0 v=1.57-autotest at=1 new=1 mode=ap", snap(30, 1)])
+        self.assertEqual(run.header["new"], 1)
+        self.assertEqual(run.snaps[0]["n"], "Crystal Maiden")
+        self.assertEqual(run.snaps[0]["x"], 0)
+
+    def test_detects_aborted_ticks_stuck_heroes_and_missing_end(self):
+        lines = ["H t=0 v=x at=1 new=0 mode=ap"]
+        lines += [snap(t, 1, x=500, y=500) for t in (30, 60, 90, 120)]          # pre-game wait: ignored
+        lines += [snap(t, 1, x=900, y=900) for t in (300, 330, 360, 390)]       # still for 90 s
+        lines += [snap(t, 7, x=t * 10, te=t, td=t - 3) for t in (30, 60)]         # 3 aborted ticks
+        lines += [snap(t, 2, x=0, al=0) for t in (300, 330, 360, 390)]           # dead: not stuck
+        lines += ["T t=60 main5s=12/11 shop=4/4 gank=6/5 tick=60/60"]
+        run = self.run_of(lines)
+        self.assertEqual(run.thread_aborts(), {7: 3})
+        self.assertEqual(run.global_thread_aborts(), {"gank": 1})
+        self.assertEqual([(s[0], s[2]) for s in run.stuck()], [(1, 300)])
+        text = ar.report(run)
+        self.assertIn("no END record", text)
+        self.assertIn("p7 x3", text)
+
+    def test_retreat_deaths_and_experiments(self):
+        run = self.run_of([
+            "H t=0 v=x at=1 new=0 mode=ap", snap(30, 1), snap(30, 7),
+            "D t=40 v=1 k=7 lv=5 st=1 rt=2", "D t=50 v=7 k=1 lv=5 st=1 rt=40",
+            "X t=60 s=0 x1=1:4 x2=1:9 x6=1:20 x7=1:3", "X t=60 s=1 x1=0:0 x2=0:0 x6=0:25 x7=0:0",
+            "END t=60 w=1"])
+        self.assertEqual(run.retreat_deaths(), {0: 1, 1: 0})
+        self.assertEqual(run.exp_state()[0][2], (True, 9))
+        text = ar.report(run)
+        self.assertIn("Sentinel won", text)
+        self.assertIn("| X2 keep low-HP retreat | on / 9 | off / 0 |", text)
+
+
+class AutotestMapTest(unittest.TestCase):
+    def test_all_slots_become_computers_and_nothing_else_changes(self):
+        w3i = open(os.path.join(ROOT, "src", "War3map.w3i"), "rb").read()
+        patched = autotest.patch_w3i(w3i)
+        self.assertEqual(set(autotest.player_types(patched)), {autotest.PLAYER_COMPUTER})
+        self.assertEqual(len(patched), len(w3i))
+        self.assertEqual(sum(a != b for a, b in zip(w3i, patched)), len(autotest.player_types(w3i)))
+
+
+if __name__ == "__main__":
+    unittest.main()

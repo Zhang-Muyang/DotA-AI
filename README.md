@@ -39,6 +39,7 @@ The map is kept as a **fully version-controlled source tree** (`src/`) and packe
 ```bash
 python3 build.py            # builds build/"DotA v6.83d AI <version>.w3x" (build/ is git-ignored)
 python3 build.py --verify   # builds twice and checks integrity (faithful/complete/deterministic/named)
+python3 build.py --autotest # builds build/"DotA v6.83d AI <version>-autotest.w3x" (all-computer test map, see below)
 python3 build.py src OUT.w3x   # build a source tree to a specific output path
 DOTA_AI_BUILD_LABEL=t1 python3 build.py   # test build named "DotA v6.83d AI <version>-t1"
 ```
@@ -53,7 +54,7 @@ python3 tools/publish_test.py --dry-run                          # build only, p
 python3 tools/publish_test.py --prune 10                         # also keep only the newest 10 test releases
 ```
 
-Each test build gets a label (default `t<MMDD>-<HHMM>`) appended to the version, so its lobby name and file name differ from other builds. It is published as a GitHub **prerelease** tagged `test/v<version>-<label>` at the current HEAD, which must be committed and pushed. Requires the GitHub CLI (`gh`) with push access to the repository.
+Both the normal map and its autotest variant are attached to the release. Each test build gets a label (default `t<MMDD>-<HHMM>`) appended to the version, so its lobby name and file name differ from other builds. It is published as a GitHub **prerelease** tagged `test/v<version>-<label>` at the current HEAD, which must be committed and pushed. Requires the GitHub CLI (`gh`) with push access to the repository.
 
 ---
 
@@ -63,6 +64,55 @@ Each test build gets a label (default `t<MMDD>-<HHMM>`) appended to the version,
 2. Copy `DotA v6.83d AI <version>.w3x` into your Warcraft III `Maps\` folder (e.g. `Maps\Download\`).
 3. Host a **Custom Game**, select the map, add computer players to either team, and start.
 4. Pick a game mode at the start (e.g. `-ap`, `-ar`, `-rd`, …) exactly as in standard DotA.
+
+---
+
+## AI testing
+
+### Autotest map: let the computers play a game on their own
+
+`python3 build.py --autotest` builds a variant of the map from the same source, differing in only two files:
+
+- every hero slot is a fixed **Computer** slot;
+- the script runs in autotest mode: the `-ap` mode is applied automatically, AI telemetry is on, and the AI experiments below are enabled for **one random side only** (the other side runs the old logic), so each game is an A/B comparison.
+
+To run it: **Local Area Network → Create Game**, pick the `-autotest` map, set *Observers* to **Full Observers / Referees**, move yourself to an observer slot, and start. No chat commands are needed. If the lobby will not start without a player, use the normal map instead: add 10 computers, join as observer, type `-ailog`, and pick a mode.
+
+### Telemetry
+
+The map writes a small log (well under 1 MB per game) to `<Warcraft III folder>\DotA-AI\telemetry.txt`, rewritten every minute so a crashed game still leaves its last minute:
+
+- every 30 s, one line per hero: level, K/D/A, last hits/denies, gold, AI state, HP/mana %, position, AI state changes, and AI tick counters;
+- trigger counts per experiment and side, and enter/finish counters for the periodic AI threads (a tick that enters but never finishes was aborted by the op limit or a crash);
+- hero deaths (with time since the low-HP retreat branch last fired), `-aix` changes, and the result.
+
+Logging stops at 60 minutes game time. After a game, collect and summarise it on the machine that sees the Warcraft III folder:
+
+```bash
+python3 tools/autotest_report.py collect --wc3 "/path/to/Warcraft III"   # or set WC3_DIR
+python3 tools/autotest_report.py report                                  # re-print the newest run (vs the one before)
+```
+
+`collect` copies `telemetry.txt` and `replay/LastReplay.w3g` to `build/autotest/<timestamp>/` and writes `report.md` next to them. The report flags aborted AI ticks, heroes standing still for 90 s or more, AI state flapping, experiments that never triggered, and a missing result. Use the game time it gives to jump to that point in the replay.
+
+### Chat commands (host, observers, or the red/green slots)
+
+| command | effect |
+|---|---|
+| `-aix` | show each experiment's state and trigger count for both sides |
+| `-aix <1\|2\|6\|7\|all> <on\|off> [s\|c]` | switch an experiment on or off, for both sides or only Sentinel (`s`) or Scourge (`c`) |
+| `-ailog` | start telemetry in a normal game, or save it immediately if it is already running |
+
+### Current AI experiments
+
+All experiments are on for both sides in the normal map.
+
+| id | change |
+|---|---|
+| X1 | When allies join an attack on one target, only one of them uses a stun/disable, and nobody does while the target is already stunned. The others attack. |
+| X2 | A low-HP retreat is no longer overridden by later decisions in the same AI tick (consumables are still used). |
+| X6 | The last-hit/deny HP threshold follows the hero's estimated attack damage instead of a fixed 150 HP. The trigger count is the number of last-hit/deny attack decisions on both sides. |
+| X7 | Below 35% mana, heroes stop casting harass spells unless the target can be killed. |
 
 ---
 
@@ -80,8 +130,9 @@ The single source of truth for the release version is the top-level **`VERSION`*
 | `src/_filelist.txt` | archive file order used when packing. |
 | `src/_hm3w.bin` | the 512-byte map (lobby) header. |
 | `build.py` | packs `src/` into a playable `.w3x`. |
-| `tools/` | build helpers: `w3x.py` (MPQ read/write), `release.py` (version/name), `publish_test.py` (test prereleases), bundled StormLib (`libstorm.so` Linux x86-64, `libstorm.dylib` macOS arm64, MIT-licensed [StormLib](https://github.com/ladislav-zezula/StormLib) `d60b7e6`). |
-| `build/` | build output (git-ignored). |
+| `tools/` | build helpers: `w3x.py` (MPQ read/write), `release.py` (version/name), `publish_test.py` (test prereleases), `autotest.py` (autotest map variant), `autotest_report.py` (telemetry reports), bundled StormLib (`libstorm.so` Linux x86-64, `libstorm.dylib` macOS arm64, MIT-licensed [StormLib](https://github.com/ladislav-zezula/StormLib) `d60b7e6`). |
+| `tests/` | unit tests for the tools (`python3 -m unittest discover -s tests`). |
+| `build/` | build output and collected autotest runs (git-ignored). |
 | `VERSION` | the release version string. |
 
 ---

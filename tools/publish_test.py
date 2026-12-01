@@ -9,6 +9,7 @@ Usage:
 Each test build gets a label (default: t<MMDD>-<HHMM>) that is appended to the version,
 so the lobby / in-game name and the .w3x filename are distinct, e.g. "DotA v6.83d AI 1.57-t1130-2205".
 The release is tagged test/v<version>-<label> and points at the current (pushed) HEAD commit.
+Both the normal map and its all-computer autotest variant (build.py --autotest) are attached.
 Requires the GitHub CLI (gh) logged in with push access to the target repository.
 """
 import argparse, datetime, hashlib, json, os, re, subprocess, sys
@@ -76,6 +77,9 @@ def main():
         sys.exit("build failed; not publishing")
     w3x = os.path.join(ROOT, "build", f"{release.release_name()}.w3x")
     digest = hashlib.sha256(open(w3x, "rb").read()).hexdigest()
+    if subprocess.run([sys.executable, os.path.join(ROOT, "build.py"), "--autotest"]).returncode:
+        sys.exit("autotest build failed; not publishing")
+    autotest_w3x = os.path.join(ROOT, "build", f"{release.release_name()}-autotest.w3x")
 
     tag = f"{TAG_PREFIX}{release.version()}"
     notes = "\n".join([
@@ -86,8 +90,9 @@ def main():
         f"- commit: `{sha}`{' + **uncommitted changes**' if dirty else ''}",
         f"- last commit: {git('log', '-1', '--format=%s')}",
         f"- sha256: `{digest}`",
+        f"- `{os.path.basename(autotest_w3x)}`: all-computer autotest variant (host joins as observer; see README)",
     ])
-    run(["gh", "release", "create", tag, w3x, "-R", repo, "--target", sha, "--prerelease",
+    run(["gh", "release", "create", tag, w3x, autotest_w3x, "-R", repo, "--target", sha, "--prerelease",
          "--title", release.release_name(), "--notes", notes], a.dry_run)
     if a.prune is not None:
         prune(repo, a.prune, a.dry_run)

@@ -5,6 +5,7 @@ Usage:
   python3 build.py                     # build src/ -> build/<map name>.w3x
   python3 build.py <src_dir> <out.w3x> # build a source tree to a specific path
   python3 build.py --verify            # build twice and check output integrity
+  python3 build.py --autotest          # build the all-computer autotest map -> build/<map name>-autotest.w3x
 
 Set DOTA_AI_BUILD_LABEL to tag a test build, e.g. DOTA_AI_BUILD_LABEL=t1 -> "DotA v6.83d AI 1.57-t1".
 """
@@ -13,10 +14,11 @@ import sys, os, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "tools"))
 from w3x import Archive
 import release
+import autotest
 
 
-def build(src_dir, out_w3x):
-    """Pack src_dir into the .w3x archive at out_w3x."""
+def build(src_dir, out_w3x, transform=None):
+    """Pack src_dir into the .w3x archive at out_w3x; transform(name, data) may rewrite individual files."""
     files = [l for l in open(os.path.join(src_dir, "_filelist.txt")).read().splitlines() if l.strip()]
     hdr = open(os.path.join(src_dir, "_hm3w.bin"), "rb").read()
     if len(hdr) != 512 or hdr[:4] != b"HM3W":
@@ -28,7 +30,8 @@ def build(src_dir, out_w3x):
         disk = os.path.join(src_dir, f.replace("\\", "/"))
         if not os.path.exists(disk):
             raise FileNotFoundError(f"src missing {f}")
-        a.write(f, release.inject(f, open(disk, "rb").read()))
+        data = release.inject(f, open(disk, "rb").read())
+        a.write(f, transform(f, data) if transform else data)
         written += 1
     a.close()
     with open(out_w3x, "wb") as o:            # [512-byte header][MPQ]
@@ -107,6 +110,18 @@ if __name__ == "__main__":
     src = os.path.join(here, "src")
     if args == ["--verify"]:
         sys.exit(0 if verify() else 1)
+    elif args == ["--autotest"]:
+        label = os.environ.get(release.BUILD_LABEL_ENV, "").strip()
+        os.environ[release.BUILD_LABEL_ENV] = f"{label}-{autotest.LABEL}" if label else autotest.LABEL
+        os.makedirs(os.path.join(here, "build"), exist_ok=True)
+        out = os.path.join(here, "build", f"{release.release_name()}.w3x")
+        n = build(src, out, autotest.transform)
+        arc = Archive(out)
+        problems = autotest.check(arc)
+        arc.close()
+        if problems:
+            print("AUTOTEST:", "; ".join(problems)); sys.exit(1)
+        print(f"built {out}: {n} files (autotest; in-game name: {release.release_name()})")
     elif len(args) == 2:
         n = build(args[0], args[1])
         print(f"built {args[1]}: {n} files")

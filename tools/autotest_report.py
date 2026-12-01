@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Collect and summarise the AI telemetry written by the map (autotest build, or `-ailog` in a normal game).
+
+Usage:
+  python3 tools/autotest_report.py collect --wc3 "<Warcraft III folder>"   # copy telemetry + LastReplay, then report
+  python3 tools/autotest_report.py report [telemetry.txt] [--prev other.txt]
+      (no file: the newest run under build/autotest/, compared with the run before it)
+
+The Warcraft III folder can also be given with the WC3_DIR environment variable.
+Collected runs go to build/autotest/<YYYYmmdd-HHMMSS>/ (git-ignored): telemetry.txt, LastReplay.w3g, report.md.
+"""
+import argparse, datetime, math, os, re, shutil, sys
+from collections import defaultdict
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUNS_DIR = os.path.join(ROOT, "build", "autotest")
+TELEMETRY_REL = os.path.join("DotA-AI", "telemetry.txt")
+REPLAY_REL = os.path.join("replay", "LastReplay.w3g")
+
+TEAMS = {0: "Sentinel", 1: "Scourge"}
+EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat",
+               6: "X6 last-hit HP threshold", 7: "X7 harass mana floor"}
+STUCK_SNAPSHOTS = 4          # same spot for this many consecutive 30 s snapshots (= 90 s+)
+STUCK_RADIUS = 150
+STUCK_IGNORE_BEFORE = 180    # heroes legitimately wait for the first creep wave
+FLAP_PER_SNAPSHOT = 10       # AI state changes within one 30 s window
+RETREAT_DEATH_WINDOW = 5     # died within N s of the low-HP retreat branch firing
+LINE_CAP = 5000              # AiTelLineCap in war3map.j
+
+_PRELOAD = re.compile(r'call Preload\( "(.*)" \)')
+
+
+def team_of(pid):
+    return 1 if pid >= 6 else 0
+
+
+def parse(path):
+    """Telemetry records as dicts: {'kind': 'S', 't': 30, 'p': 1, ..., 'n': 'Lion'}."""
+    records = []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        lines = fh.readlines()
+    for raw in lines:
+        m = _PRELOAD.search(raw)
+        line = m.group(1) if m else raw.strip()
+        if not line or line.startswith(("function", "call Preload", "endfunction")):
+            continue
+        kind, _, rest = line.partition(" ")
+        rec = {"kind": kind}
+        name = None
+        if " n=" in " " + rest:
+            rest, _, name = (" " + rest).partition(" n=")
+        for tok in rest.split():
+            k, _, v = tok.partition("=")
+            rec[k] = int(v) if re.fullmatch(r"-?\d+", v) else v
+        if name is not None:
+            rec["n"] = name
+        records.append(rec)
+    return records
+
+
+def _exp_field(v):
+    on, _, hits = str(v).partition(":")
+    return on == "1", int(hits or 0)
+
+
+class Run:
+    def __init__(self, path):
+        self.path = path
+        self.records = parse(path)
+        self.header = next((r for r in self.records if r["kind"] == "H"), {})
+        self.end = next((r for r in self.records if r["kind"] == "END"), None)
+        self.snaps = [r for r in self.records if r["kind"] == "S"]
+        self.deaths = [r for r in self.records if r["kind"] == "D"]
+        self.threads = [r for r in self.records if r["kind"] == "T"]
+        self.exps = [r for r in self.records if r["kind"] == "X"]
+        self.by_player = defaultdict(list)
+        for s in self.snaps:
+            self.by_player[s["p"]].append(s)
+        self.duration = max((r.get("t", 0) for r in self.records), default=0)
+
+    # ---- team stats
+    def team_stats(self, at=None):
+        """Per-team totals from each player's last snapshot at or before `at` seconds."""
+        out = {0: defaultdict(float), 1: defaultdict(float)}
+        for pid, snaps in self.by_player.items():
+            upto = [s for s in snaps if at is None or s["t"] <= at]
+            if not upto:
+                continue
+            s, team = upto[-1], out[team_of(pid)]
+            for k in ("k", "d", "a", "cs", "dn", "nk"):
+                team[k] += s.get(k, 0)
+            team["lv"] += s.get("lv", 0)
+            team["n"] += 1
+        return out
+
+    def exp_state(self):
+        """{team: {exp_id: (on, hits)}} from the last X line of each team."""
+        state = {}
+        for x in self.exps:
+            state[x["s"]] = {int(k[1:]): _exp_field(v) for k, v in x.items() if re.fullmatch(r"x\d+", k)}
+        return state
+
+    # ---- health checks
+    def thread_aborts(self):
+        """{player: aborted hero-AI ticks} (a tick that entered but never finished = op-limit/crash)."""
+        out = {}
+        for pid, snaps in self.by_player.items():
+            last = snaps[-1]
+            gap = last.get("te", 0) - last.get("td", 0)
+            if gap > 0:
+                out[pid] = gap
+        return out
+
+    def global_thread_aborts(self):
+        if not self.threads:
+            return {}
+        out = {}
+        for k, v in self.threads[-1].items():
+            if "/" in str(v):
+                entered, done = (int(x) for x in str(v).split("/"))
+                allowed = 1 if k == "main5s" else 0     # main5s sleeps 0.4 s, so it may be mid-run
+                if entered - done > allowed:
+                    out[k] = entered - done
+        return out
+
+    def stuck(self):
+        """[(player, name, t_from, t_to, x, y)] for computer heroes standing still while alive."""
+        found = []
+        for pid, snaps in self.by_player.items():
+            run = []
+            for s in snaps + [None]:
+                if s is not None and s["t"] < STUCK_IGNORE_BEFORE:
+                    continue
+                still = (s is not None and s.get("c") == 1 and s.get("al") == 1 and run and
+                         math.hypot(s["x"] - run[0]["x"], s["y"] - run[0]["y"]) <= STUCK_RADIUS)
+                if still:
+                    run.append(s)
+                    continue
+                if len(run) >= STUCK_SNAPSHOTS:
+                    found.append((pid, run[0].get("n", "?"), run[0]["t"], run[-1]["t"], run[0]["x"], run[0]["y"]))
+                run = [s] if s is not None and s.get("c") == 1 and s.get("al") == 1 else []
+        return found
+
+    def flapping(self):
+        """[(player, name, t, changes in that 30 s window)]."""
+        found = []
+        for pid, snaps in self.by_player.items():
+            for prev, cur in zip(snaps, snaps[1:]):
+                delta = cur.get("sc", 0) - prev.get("sc", 0)
+                if delta >= FLAP_PER_SNAPSHOT:
+                    found.append((pid, cur.get("n", "?"), cur["t"], delta))
+        return found
+
+    def retreat_deaths(self):
+        """{team: deaths within RETREAT_DEATH_WINDOW s of a low-HP retreat}."""
+        out = {0: 0, 1: 0}
+        for d in self.deaths:
+            if 0 <= d.get("rt", -1) <= RETREAT_DEATH_WINDOW:
+                out[team_of(d["v"])] += 1
+        return out
+
+    def problems(self):
+        n = (len(self.thread_aborts()) + len(self.global_thread_aborts()) + len(self.stuck())
+             + len(self.flapping()) + (0 if self.end else 1))
+        return n
+
+
+def _side_label(team, new_side):
+    if new_side in (0, 1):
+        return f"{TEAMS[team]} ({'new' if team == new_side else 'old'})"
+    return TEAMS[team]
+
+
+def _fmt(v):
+    return f"{v:.1f}" if isinstance(v, float) and not v.is_integer() else f"{int(v)}"
+
+
+def report(run, prev=None):
+    h, new_side = run.header, run.header.get("new", -1)
+    out = [f"# AI telemetry report: {os.path.basename(os.path.dirname(run.path)) or run.path}", ""]
+    if run.end:
+        result = {1: "Sentinel won", 2: "Scourge won", 0: "time limit reached"}.get(run.end.get("w"), "?")
+    else:
+        result = "**no END record**: the game crashed, was left early, or is still running"
+    out += [f"- build: `{h.get('v', '?')}`  autotest: {h.get('at', '?')}  mode: `{h.get('mode', '') or '-'}`",
+            f"- new logic: {TEAMS.get(new_side, 'both teams (normal build)')}",
+            f"- game time: {run.duration // 60}:{run.duration % 60:02d}  result: {result}",
+            f"- records: {len(run.records)}" + ("  **(line cap reached, log truncated)**" if len(run.records) >= LINE_CAP else ""),
+            ""]
+
+    out += ["## Teams", "", "| at | side | K | D | A | CS | deny | neutrals | avg lvl |", "|---|---|---|---|---|---|---|---|---|"]
+    for label, at in (("10:00", 600), ("20:00", 1200), ("30:00", 1800), ("end", None)):
+        if at is not None and run.duration < at:
+            continue
+        stats = run.team_stats(at)
+        for team in (0, 1):
+            s = stats[team]
+            lv = s["lv"] / s["n"] if s["n"] else 0
+            out.append(f"| {label} | {_side_label(team, new_side)} | {_fmt(s['k'])} | {_fmt(s['d'])} | {_fmt(s['a'])} | "
+                       f"{_fmt(s['cs'])} | {_fmt(s['dn'])} | {_fmt(s['nk'])} | {lv:.1f} |")
+    out.append("")
+
+    exp = run.exp_state()
+    if exp:
+        out += ["## Experiments (on / trigger count)", "", "| experiment | Sentinel | Scourge |", "|---|---|---|"]
+        for eid, name in EXPERIMENTS.items():
+            cells = []
+            for team in (0, 1):
+                on, hits = exp.get(team, {}).get(eid, (False, 0))
+                cells.append(f"{'on' if on else 'off'} / {hits}")
+            out.append(f"| {name} | {cells[0]} | {cells[1]} |")
+        end = run.team_stats()
+        x6 = [exp.get(t, {}).get(6, (False, 0))[1] for t in (0, 1)]
+        if any(x6):
+            eff = [f"{(end[t]['cs'] + end[t]['dn']) / x6[t]:.2f}" if x6[t] else "-" for t in (0, 1)]
+            out.append(f"\nX6 counts last-hit/deny attack decisions on both sides. (CS+deny) per decision: "
+                       f"Sentinel {eff[0]}, Scourge {eff[1]}.")
+        never = [EXPERIMENTS[e] for e in EXPERIMENTS
+                 if any(exp.get(t, {}).get(e, (False, 0))[0] for t in (0, 1))
+                 and not any(exp.get(t, {}).get(e, (False, 0))[1] for t in (0, 1))]
+        if never and run.duration >= 600:
+            out.append(f"\n**Enabled but never triggered:** {', '.join(never)}")
+        out.append("")
+
+    out += ["## Health checks", ""]
+    aborts, gaborts = run.thread_aborts(), run.global_thread_aborts()
+    out.append(f"- hero AI ticks aborted (op limit / crash): "
+               + (", ".join(f"p{p} x{n}" for p, n in sorted(aborts.items())) if aborts else "none"))
+    out.append(f"- periodic AI threads aborted: " + (", ".join(f"{k} x{n}" for k, n in gaborts.items()) if gaborts else "none"))
+    stuck = run.stuck()
+    out.append(f"- heroes standing still ≥{(STUCK_SNAPSHOTS - 1) * 30}s while alive: " + ("none" if not stuck else ""))
+    for pid, name, t0, t1, x, y in stuck:
+        out.append(f"  - p{pid} {name}: {t0 // 60}:{t0 % 60:02d}–{t1 // 60}:{t1 % 60:02d} at ({x}, {y})  → check the replay")
+    flap = run.flapping()
+    out.append(f"- AI state flapping (≥{FLAP_PER_SNAPSHOT} changes / 30s): " + ("none" if not flap else ""))
+    for pid, name, t, n in flap:
+        out.append(f"  - p{pid} {name}: {n} changes before {t // 60}:{t % 60:02d}")
+    rd = run.retreat_deaths()
+    out.append(f"- deaths within {RETREAT_DEATH_WINDOW}s of a low-HP retreat: "
+               f"{_side_label(0, new_side)} {rd[0]}, {_side_label(1, new_side)} {rd[1]}")
+    out.append("")
+
+    if prev:
+        out += ["## Compared with previous run", "", f"previous: `{prev.path}`", "",
+                "| metric | previous | this run |", "|---|---|---|"]
+        rows = [("game time (s)", prev.duration, run.duration),
+                ("hero AI ticks aborted", sum(prev.thread_aborts().values()), sum(run.thread_aborts().values())),
+                ("stuck episodes", len(prev.stuck()), len(run.stuck())),
+                ("flapping windows", len(prev.flapping()), len(run.flapping())),
+                ("health problems", prev.problems(), run.problems())]
+        for label, a, b in rows:
+            out.append(f"| {label} | {a} | {b} |")
+        out.append("")
+    return "\n".join(out)
+
+
+def run_dirs():
+    if not os.path.isdir(RUNS_DIR):
+        return []
+    return sorted(d for d in (os.path.join(RUNS_DIR, x) for x in os.listdir(RUNS_DIR))
+                  if os.path.isfile(os.path.join(d, "telemetry.txt")))
+
+
+def collect(wc3_dir):
+    src = os.path.join(wc3_dir, TELEMETRY_REL)
+    if not os.path.isfile(src):
+        sys.exit(f"no telemetry at {src} (did the game run the autotest map, or `-ailog`?)")
+    dest = os.path.join(RUNS_DIR, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    os.makedirs(dest)
+    shutil.copy2(src, os.path.join(dest, "telemetry.txt"))
+    replay = os.path.join(wc3_dir, REPLAY_REL)
+    if os.path.isfile(replay):
+        shutil.copy2(replay, os.path.join(dest, "LastReplay.w3g"))
+    return dest
+
+
+def write_report(run_dir_or_file, prev_file=None):
+    path = run_dir_or_file if os.path.isfile(run_dir_or_file) else os.path.join(run_dir_or_file, "telemetry.txt")
+    run = Run(path)
+    prev = Run(prev_file) if prev_file else None
+    text = report(run, prev)
+    if os.path.dirname(path).startswith(RUNS_DIR):
+        open(os.path.join(os.path.dirname(path), "report.md"), "w", encoding="utf-8").write(text + "\n")
+    print(text)
+    return run
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("collect", help="copy telemetry (+replay) from the Warcraft III folder, then report")
+    c.add_argument("--wc3", default=os.environ.get("WC3_DIR"), help="Warcraft III folder (default: $WC3_DIR)")
+    r = sub.add_parser("report", help="summarise a telemetry file")
+    r.add_argument("file", nargs="?", help="telemetry.txt (default: newest collected run)")
+    r.add_argument("--prev", help="telemetry.txt to compare with (default: the run before the newest)")
+    a = p.parse_args()
+
+    runs = run_dirs()
+    if a.cmd == "collect":
+        if not a.wc3:
+            sys.exit("pass --wc3 <Warcraft III folder> or set WC3_DIR")
+        dest = collect(a.wc3)
+        prev = os.path.join(runs[-1], "telemetry.txt") if runs else None
+        write_report(dest, prev)
+        print(f"\nsaved to {dest}")
+    else:
+        if a.file:
+            write_report(a.file, a.prev)
+        elif runs:
+            write_report(runs[-1], a.prev or (os.path.join(runs[-2], "telemetry.txt") if len(runs) > 1 else None))
+        else:
+            sys.exit(f"no collected runs under {RUNS_DIR}; use `collect` first or pass a file")
+
+
+if __name__ == "__main__":
+    main()
