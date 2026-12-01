@@ -39,7 +39,7 @@ The map is kept as a **fully version-controlled source tree** (`src/`) and packe
 ```bash
 python3 build.py            # builds build/"DotA v6.83d AI <version>.w3x" (build/ is git-ignored)
 python3 build.py --verify   # builds twice and checks integrity (faithful/complete/deterministic/named)
-python3 build.py --autotest # builds build/"DotA v6.83d AI <version>-autotest.w3x" (all-computer test map, see below)
+python3 build.py --autotest # builds build/"DotA v6.83d AI <version>-autotest.w3x" (4v4 computer test map, see below)
 python3 build.py src OUT.w3x   # build a source tree to a specific output path
 DOTA_AI_BUILD_LABEL=t1 python3 build.py   # test build named "DotA v6.83d AI <version>-t1"
 ```
@@ -71,12 +71,14 @@ Both the normal map and its autotest variant are attached to the release. Each t
 
 ### Autotest map: let the computers play a game on their own
 
-`python3 build.py --autotest` builds a variant of the map from the same source, differing in only two files:
+`python3 build.py --autotest` builds a variant of the map from the same source, differing in only two files (`war3map.w3i` and `war3map.j`):
 
-- every hero slot is a fixed **Computer** slot;
+- **4 computers vs 4 computers**: slot 1 (Sentinel, blue) is the only human slot and is where you sit, without a hero and with full map vision; the last Scourge slot is removed; all other slots are fixed computers;
 - the script runs in autotest mode: the `-ap` mode is applied automatically, AI telemetry is on, and the AI experiments below are enabled for **one random side only** (the other side runs the old logic), so each game is an A/B comparison.
 
-To run it: **Local Area Network → Create Game**, pick the `-autotest` map, set *Observers* to **Full Observers / Referees**, move yourself to an observer slot, and start. No chat commands are needed. If the lobby will not start without a player, use the normal map instead: add 10 computers, join as observer, type `-ailog`, and pick a mode.
+To run it: **Single Player → Custom Game**, pick the `-autotest` map, and start. Then leave it alone: do not pick a hero (the report warns if the host slot gets one). No chat commands are needed.
+
+Both maps are over Warcraft III 1.26's 8 MB limit for LAN / Battle.net games, so they only run in single-player.
 
 ### Telemetry
 
@@ -95,7 +97,7 @@ python3 tools/autotest_report.py report                                  # re-pr
 
 `collect` copies `telemetry.txt` and `replay/LastReplay.w3g` to `build/autotest/<timestamp>/` and writes `report.md` next to them. The report flags aborted AI ticks, heroes standing still for 90 s or more, AI state flapping, experiments that never triggered, and a missing result. Use the game time it gives to jump to that point in the replay.
 
-### Chat commands (host, observers, or the red/green slots)
+### Chat commands (first human player, observers, or the red/green slots)
 
 | command | effect |
 |---|---|

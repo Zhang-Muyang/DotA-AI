@@ -1000,10 +1000,6 @@ icons\0\btndempurge.blp
 icons\1\btndempurge.blp
 icons\2\btndempurge.blp
 loadingscreen.mdx
-loadingscreenbl.blp
-loadingscreenbr.blp
-loadingscreentl.blp
-loadingscreentr.blp
 musicnote.blp
 replaceabletextures\CommandButtons\btnbountybottle.blp
 replaceabletextures\PassiveButtons\BTNNaturesBlessing.blp

@@ -159,8 +159,17 @@ class Run:
                 out[team_of(d["v"])] += 1
         return out
 
+    def human_heroes(self):
+        """[(player, name, first t)] human slots that got a hero (the autotest host slot must stay hero-less)."""
+        found = []
+        for pid, snaps in self.by_player.items():
+            first = next((s for s in snaps if s.get("c") == 0 and s.get("lv", 0) > 0), None)
+            if first:
+                found.append((pid, first.get("n", "?"), first["t"]))
+        return found
+
     def problems(self):
-        n = (len(self.thread_aborts()) + len(self.global_thread_aborts()) + len(self.stuck())
+        n = (len(self.thread_aborts()) + (len(self.human_heroes()) if self.header.get("at") == 1 else 0) + len(self.global_thread_aborts()) + len(self.stuck())
              + len(self.flapping()) + (0 if self.end else 1))
         return n
 
@@ -235,6 +244,11 @@ def report(run, prev=None):
     out.append(f"- AI state flapping (≥{FLAP_PER_SNAPSHOT} changes / 30s): " + ("none" if not flap else ""))
     for pid, name, t, n in flap:
         out.append(f"  - p{pid} {name}: {n} changes before {t // 60}:{t % 60:02d}")
+    if h.get("at") == 1:
+        humans = run.human_heroes()
+        out.append("- autotest host slot without a hero: " + ("yes" if not humans else
+                   "**no**: " + ", ".join(f"p{p} {n} from {t // 60}:{t % 60:02d}" for p, n, t in humans)
+                   + " (the A/B comparison is unfair for this game)"))
     rd = run.retreat_deaths()
     out.append(f"- deaths within {RETREAT_DEATH_WINDOW}s of a low-HP retreat: "
                f"{_side_label(0, new_side)} {rd[0]}, {_side_label(1, new_side)} {rd[1]}")

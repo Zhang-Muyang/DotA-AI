@@ -5,7 +5,7 @@ Usage:
   python3 build.py                     # build src/ -> build/<map name>.w3x
   python3 build.py <src_dir> <out.w3x> # build a source tree to a specific path
   python3 build.py --verify            # build twice and check output integrity
-  python3 build.py --autotest          # build the all-computer autotest map -> build/<map name>-autotest.w3x
+  python3 build.py --autotest          # build the 4v4 computer autotest map -> build/<map name>-autotest.w3x
 
 Set DOTA_AI_BUILD_LABEL to tag a test build, e.g. DOTA_AI_BUILD_LABEL=t1 -> "DotA v6.83d AI 1.57-t1".
 """
@@ -115,7 +115,7 @@ if __name__ == "__main__":
         os.environ[release.BUILD_LABEL_ENV] = f"{label}-{autotest.LABEL}" if label else autotest.LABEL
         os.makedirs(os.path.join(here, "build"), exist_ok=True)
         out = os.path.join(here, "build", f"{release.release_name()}.w3x")
-        n = build(src, out, autotest.transform)
+        n = build(src, out, autotest.make_transform(open(os.path.join(src, "War3map.w3i"), "rb").read()))
         arc = Archive(out)
         problems = autotest.check(arc)
         arc.close()

@@ -61,13 +61,28 @@ class ReportTest(unittest.TestCase):
 
 
 class AutotestMapTest(unittest.TestCase):
-    def test_all_slots_become_computers_and_nothing_else_changes(self):
+    def test_slots_become_one_human_eight_computers_one_neutral(self):
         w3i = open(os.path.join(ROOT, "src", "War3map.w3i"), "rb").read()
         patched = autotest.patch_w3i(w3i)
-        self.assertEqual(set(autotest.player_types(patched)), {autotest.PLAYER_COMPUTER})
+        types = autotest.player_types(patched)
+        self.assertEqual(types[1], autotest.PLAYER_HUMAN)
+        self.assertEqual(types[11], autotest.PLAYER_NEUTRAL)
+        self.assertEqual(sorted(n for n, t in types.items() if t == autotest.PLAYER_COMPUTER), [2, 3, 4, 5, 7, 8, 9, 10])
         self.assertEqual(len(patched), len(w3i))
-        self.assertEqual(sum(a != b for a, b in zip(w3i, patched)), len(autotest.player_types(w3i)))
 
+    def test_script_config_matches_slots(self):
+        script = b"constant boolean AutoTestEnabled=false\r" + b"".join(
+            b"call SetPlayerController(Player(%d),MAP_CONTROL_USER)\r" % n for n in (1, 2, 11))
+        out = autotest.patch_script(script, [1, 2, 11])
+        self.assertIn(b"AutoTestEnabled=true", out)
+        self.assertIn(b"Player(1),MAP_CONTROL_USER", out)
+        self.assertIn(b"Player(2),MAP_CONTROL_COMPUTER", out)
+        self.assertIn(b"Player(11),MAP_CONTROL_NEUTRAL", out)
+
+    def test_report_flags_host_slot_that_got_a_hero(self):
+        run = ReportTest.run_of(self, ["H t=0 v=x at=1 new=0 mode=ap", snap(300, 1, c=0)])
+        self.assertEqual(run.human_heroes(), [(1, "Crystal Maiden", 300)])
+        self.assertIn("A/B comparison is unfair", ar.report(run))
 
 if __name__ == "__main__":
     unittest.main()

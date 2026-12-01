@@ -9,7 +9,7 @@ Usage:
 Each test build gets a label (default: t<MMDD>-<HHMM>) that is appended to the version,
 so the lobby / in-game name and the .w3x filename are distinct, e.g. "DotA v6.83d AI 1.57-t1130-2205".
 The release is tagged test/v<version>-<label> and points at the current (pushed) HEAD commit.
-Both the normal map and its all-computer autotest variant (build.py --autotest) are attached.
+Both the normal map and its 4v4 computer autotest variant (build.py --autotest) are attached.
 Requires the GitHub CLI (gh) logged in with push access to the target repository.
 """
 import argparse, datetime, hashlib, json, os, re, subprocess, sys
@@ -90,7 +90,7 @@ def main():
         f"- commit: `{sha}`{' + **uncommitted changes**' if dirty else ''}",
         f"- last commit: {git('log', '-1', '--format=%s')}",
         f"- sha256: `{digest}`",
-        f"- `{os.path.basename(autotest_w3x)}`: all-computer autotest variant (host joins as observer; see README)",
+        f"- `{os.path.basename(autotest_w3x)}`: 4v4 computer autotest variant (single-player; see README)",
     ])
     run(["gh", "release", "create", tag, w3x, autotest_w3x, "-R", repo, "--target", sha, "--prerelease",
          "--title", release.release_name(), "--notes", notes], a.dry_run)
