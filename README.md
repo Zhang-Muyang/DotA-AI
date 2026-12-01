@@ -69,6 +69,23 @@ Both the normal map and its autotest variant are attached to the release. Each t
 
 ## AI testing
 
+> **Known issue:** the map built from `src/` does not start on Warcraft III 1.26 (Start returns to the lobby, for every build tested so far). AI work currently happens on top of a map that does run: see *PMV test maps* below. The rest of this section describes the shared tooling (telemetry, report, `-aix`) and the `src/` autotest build.
+
+### PMV test maps (current)
+
+`tools/pmv_build.py` applies the AI experiments and telemetry to **DotA v6.83dAI PMV 1.42 EN** (`pmv/` holds the code and the name mapping). Only the base map's `war3map.j` is replaced (`tools/mpq_patch.py`); every other file stays byte-identical, so if the base map runs, the result runs too.
+
+```bash
+# base map (not in the repo): ../maps-base/DotA v6.83dAI PMV 1.42 EN.w3x, or --base / $PMV_BASE
+python3 tools/pmv_build.py --label r2
+#  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r2.w3x            experiments on for both sides; type -ailog for telemetry
+#  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r2-autotest.w3x   unattended A/B game
+```
+
+The PMV script is obfuscated. The changes are written with this repository's readable names (`pmv/core.j`, `pmv/globals.j`, and the edit list in `tools/pmv_build.py`) and translated with `pmv/names.json`. `tools/pmv_build.py --remap <readable war3map.j>` regenerates that file with `tools/jassmap.py`. The build fails if pjass reports any error the base script does not already have.
+
+To run the autotest map: **Single Player → Custom Game**, pick the `-autotest` map, sit in a **Sentinel** slot, set the other 4 Sentinel slots and 4 Scourge slots to **Computer** (leave one Scourge slot open, so it is 4 vs 4), and start. Do not pick a hero. The mode (`-ap`) is applied automatically and you get full map vision. The report warns if the teams are uneven or if your slot got a hero.
+
 ### Autotest map: let the computers play a game on their own
 
 `python3 build.py --autotest` builds a variant of the map from the same source, differing in only two files (`war3map.w3i` and `war3map.j`):

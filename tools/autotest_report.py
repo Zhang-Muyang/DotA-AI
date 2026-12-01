@@ -159,6 +159,14 @@ class Run:
                 out[team_of(d["v"])] += 1
         return out
 
+    def ai_counts(self):
+        """{team: number of computer players with a hero}."""
+        out = {0: 0, 1: 0}
+        for pid, snaps in self.by_player.items():
+            if snaps[-1].get("c") == 1:
+                out[team_of(pid)] += 1
+        return out
+
     def human_heroes(self):
         """[(player, name, first t)] human slots that got a hero (the autotest host slot must stay hero-less)."""
         found = []
@@ -197,6 +205,9 @@ def report(run, prev=None):
             f"- records: {len(run.records)}" + ("  **(line cap reached, log truncated)**" if len(run.records) >= LINE_CAP else ""),
             ""]
 
+    ai = run.ai_counts()
+    if h.get("at") == 1 and ai[0] != ai[1]:
+        out += [f"**Uneven teams: {ai[0]} Sentinel AI vs {ai[1]} Scourge AI. The A/B comparison is unfair for this game.**", ""]
     out += ["## Teams", "", "| at | side | K | D | A | CS | deny | neutrals | avg lvl |", "|---|---|---|---|---|---|---|---|---|"]
     for label, at in (("10:00", 600), ("20:00", 1200), ("30:00", 1800), ("end", None)):
         if at is not None and run.duration < at:

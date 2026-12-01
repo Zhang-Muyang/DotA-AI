@@ -138,5 +138,24 @@ class MpqPatchTest(unittest.TestCase):
         self.assertEqual(m.read("war3map.w3i"), b"info" * 100)
 
 
+import pmv_build
+
+
+class PmvTranslateTest(unittest.TestCase):
+    def test_translates_globals_functions_locals_and_executefunc_strings(self):
+        tr = pmv_build.Translator({"functions": {"HeroAiMainDecisionRoutine": "GZG", "IsUnitOrderInterruptible": "is"},
+                                   "globals": {"PlayerLaneRole": "eY"},
+                                   "locals": {"F": {"heroUnit": "it", "playerId": "O5"}}})
+        src = 'call ExecuteFunc("HeroAiMainDecisionRoutine")\nif IsUnitOrderInterruptible(heroUnit)and PlayerLaneRole[playerId]==1 then\n'
+        self.assertEqual(tr(src, "F"), 'call ExecuteFunc("GZG")\nif is(it)and eY[O5]==1 then\n')
+        self.assertEqual(tr("set newLocal='A0IH'", "F"), "set newLocal='A0IH'")
+        self.assertEqual(tr("heroUnit"), "heroUnit")                    # locals only inside their function
+
+    def test_report_warns_about_uneven_autotest_teams(self):
+        run = ReportTest.run_of(self, ["H t=0 v=x at=1 new=0 mode=ap", snap(30, 2), snap(30, 3), snap(30, 7)])
+        self.assertEqual(run.ai_counts(), {0: 2, 1: 1})
+        self.assertIn("Uneven teams", ar.report(run))
+
+
 if __name__ == "__main__":
     unittest.main()

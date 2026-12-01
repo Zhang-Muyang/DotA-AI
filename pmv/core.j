@@ -1,0 +1,296 @@
+function AiExpTeam takes integer playerId returns integer
+if playerId>=6 then
+return 1
+endif
+return 0
+endfunction
+function AiExpIsKnown takes integer expId returns boolean
+return expId==1 or expId==2 or expId==6 or expId==7
+endfunction
+function AiExpName takes integer expId returns string
+if expId==1 then
+return "X1 no stacked disables"
+elseif expId==2 then
+return "X2 keep low-HP retreat"
+elseif expId==6 then
+return "X6 last-hit HP threshold"
+elseif expId==7 then
+return "X7 harass mana floor"
+endif
+return "?"
+endfunction
+function AiExpOn takes integer expId,integer playerId returns boolean
+return AiExpEnabled[expId*2+AiExpTeam(playerId)]
+endfunction
+function AiExpHit takes integer expId,integer playerId returns nothing
+set AiExpHits[expId*16+playerId]=AiExpHits[expId*16+playerId]+1
+endfunction
+function AiExpTeamHits takes integer expId,integer team returns integer
+local integer playerId=team*6+1
+local integer hits=0
+loop
+exitwhen playerId>team*6+5
+set hits=hits+AiExpHits[expId*16+playerId]
+set playerId=playerId+1
+endloop
+return hits
+endfunction
+function AiEstimateLastHitHp takes unit heroUnit returns real
+local integer primaryStat=IMaxBJ(GetHeroStr(heroUnit,true),IMaxBJ(GetHeroAgi(heroUnit,true),GetHeroInt(heroUnit,true)))
+return RMinBJ(RMaxBJ((45.+primaryStat)*1.1+10.,70.),300.)
+endfunction
+function AiTelTime takes nothing returns string
+return " t="+I2S(R2I(ElapsedGameSeconds))
+endfunction
+function AiTelAdd takes string line returns nothing
+if AiTelEnabled and AiTelLineCount<AiTelLineCap then
+set AiTelLine[AiTelLineCount]=line
+set AiTelLineCount=AiTelLineCount+1
+endif
+endfunction
+function AiTelEvent takes string line returns nothing
+if AiTelEventCount<AiTelEventCap then
+set AiTelEventCount=AiTelEventCount+1
+call AiTelAdd(line)
+endif
+endfunction
+function AiTelFlush takes nothing returns nothing
+local integer i=0
+if not AiTelEnabled then
+return
+endif
+call PreloadGenClear()
+call PreloadGenStart()
+loop
+exitwhen i>=AiTelLineCount
+call Preload(AiTelLine[i])
+set i=i+1
+endloop
+call PreloadGenEnd(AiTelFile)
+endfunction
+function AiTelBoolStr takes boolean flag returns string
+if flag then
+return "1"
+endif
+return "0"
+endfunction
+function AiTelSnapshotPlayer takes integer playerId returns nothing
+local unit heroUnit=TrackedSideUnit[playerId]
+local player whichPlayer=Player(playerId)
+if GetPlayerSlotState(whichPlayer)==PLAYER_SLOT_STATE_PLAYING and heroUnit!=null then
+call AiTelAdd("S"+AiTelTime()+" p="+I2S(playerId)+" c="+AiTelBoolStr(GetPlayerController(whichPlayer)==MAP_CONTROL_COMPUTER)+" lv="+I2S(GetHeroLevel(heroUnit))+" k="+I2S(PlayerMultiboardStat[playerId])+" d="+I2S(PlayerDeaths[playerId])+" a="+I2S(PlayerAssistCount[playerId])+" cs="+I2S(PlayerKillCount[playerId])+" dn="+I2S(PlayerDenyCount[playerId])+" nk="+I2S(PlayerNeutralKillCount[playerId])+" g="+I2S(GetPlayerState(whichPlayer,PLAYER_STATE_RESOURCE_GOLD))+" st="+I2S(PlayerLaneRole[playerId])+" al="+AiTelBoolStr(GetWidgetLife(heroUnit)>.405)+" hp="+I2S(R2I(GetUnitLifePercent(heroUnit)))+" mp="+I2S(R2I(GetUnitManaPercent(heroUnit)))+" x="+I2S(R2I(GetUnitX(heroUnit)))+" y="+I2S(R2I(GetUnitY(heroUnit)))+" sc="+I2S(AiTelStateChanges[playerId])+" te="+I2S(AiTelThreadEnter[playerId])+" td="+I2S(AiTelThreadDone[playerId])+" n="+GetUnitName(heroUnit))
+endif
+set heroUnit=null
+set whichPlayer=null
+endfunction
+function AiTelExpLine takes integer team returns string
+local string line="X"+AiTelTime()+" s="+I2S(team)
+local integer expId=1
+loop
+exitwhen expId>AiExpMaxId
+if AiExpIsKnown(expId)then
+set line=line+" x"+I2S(expId)+"="+AiTelBoolStr(AiExpEnabled[expId*2+team])+":"+I2S(AiExpTeamHits(expId,team))
+endif
+set expId=expId+1
+endloop
+return line
+endfunction
+function AiTelThreadField takes string label,integer threadId returns string
+return " "+label+"="+I2S(AiTelThreadEnter[threadId*16])+"/"+I2S(AiTelThreadDone[threadId*16])
+endfunction
+function AiTelSnapshotAll takes nothing returns nothing
+local integer playerId=1
+loop
+exitwhen playerId>11
+if playerId!=6 then
+call AiTelSnapshotPlayer(playerId)
+endif
+set playerId=playerId+1
+endloop
+call AiTelAdd("T"+AiTelTime()+AiTelThreadField("main5s",1)+AiTelThreadField("shop",2)+AiTelThreadField("gank",3)+AiTelThreadField("tick",4))
+call AiTelAdd(AiTelExpLine(0))
+call AiTelAdd(AiTelExpLine(1))
+endfunction
+function AiTelGameEnd takes integer winningTeam returns nothing
+if not AiTelEnabled or AiTelGameOver then
+return
+endif
+call AiTelSnapshotAll()
+set AiTelGameOver=true
+call AiTelAdd("END"+AiTelTime()+" w="+I2S(winningTeam))
+call AiTelFlush()
+endfunction
+function AiTelOnTimer takes nothing returns boolean
+if not AiTelEnabled or AiTelGameOver then
+return false
+endif
+call AiTelSnapshotAll()
+if ElapsedGameSeconds>=AiTelMaxGameSeconds then
+call AiTelGameEnd(0)
+elseif ElapsedGameSeconds>=AiTelNextFlush then
+set AiTelNextFlush=ElapsedGameSeconds+AiTelFlushInterval
+call AiTelFlush()
+endif
+return false
+endfunction
+function AiTelOnHeroDeath takes unit victimUnit,player victimOwner,player killerOwner returns nothing
+local integer victimId=GetPlayerId(victimOwner)
+local string sinceRetreat="-1"
+if not AiTelEnabled or AiTelGameOver then
+return
+endif
+if AiTelRetreatTime[victimId]>0. then
+set sinceRetreat=I2S(R2I(ElapsedGameSeconds-AiTelRetreatTime[victimId]))
+endif
+call AiTelEvent("D"+AiTelTime()+" v="+I2S(victimId)+" k="+I2S(GetPlayerId(killerOwner))+" lv="+I2S(GetHeroLevel(victimUnit))+" st="+I2S(PlayerLaneRole[victimId])+" rt="+sinceRetreat)
+endfunction
+function AiTelStart takes nothing returns nothing
+if AiTelEnabled then
+return
+endif
+set AiTelEnabled=true
+set AiTelNextFlush=ElapsedGameSeconds+AiTelFlushInterval
+call AiTelAdd("H"+AiTelTime()+" base=pmv v="+AiTelBuild+" at="+AiTelBoolStr(AutoTestEnabled)+" new="+I2S(AiTelNewSide)+" mode="+PendingGameModeCommand)
+set AiTelTimerTrigger=CreateTrigger()
+call TriggerRegisterTimerEvent(AiTelTimerTrigger,AiTelSnapshotInterval,true)
+call TriggerAddCondition(AiTelTimerTrigger,Condition(function AiTelOnTimer))
+endfunction
+function AiTelToken takes string text,integer index returns string
+local integer i=0
+local integer textLength=StringLength(text)
+local integer tokenIndex=0
+local integer tokenStart=-1
+local string ch
+loop
+exitwhen i>textLength
+if i==textLength then
+set ch=" "
+else
+set ch=SubString(text,i,i+1)
+endif
+if ch==" " then
+if tokenStart>=0 then
+if tokenIndex==index then
+return SubString(text,tokenStart,i)
+endif
+set tokenIndex=tokenIndex+1
+set tokenStart=-1
+endif
+elseif tokenStart<0 then
+set tokenStart=i
+endif
+set i=i+1
+endloop
+return ""
+endfunction
+function AiExpShow takes player whichPlayer returns nothing
+local integer expId=1
+loop
+exitwhen expId>AiExpMaxId
+if AiExpIsKnown(expId)then
+call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"|cffffcc00"+AiExpName(expId)+"|r  Sentinel "+AiTelBoolStr(AiExpEnabled[expId*2])+" ("+I2S(AiExpTeamHits(expId,0))+")  Scourge "+AiTelBoolStr(AiExpEnabled[expId*2+1])+" ("+I2S(AiExpTeamHits(expId,1))+")")
+endif
+set expId=expId+1
+endloop
+call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|6|7|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
+endfunction
+function AiExpCommand takes nothing returns boolean
+local string text=StringCase(GetEventPlayerChatString(),false)
+local string target=AiTelToken(text,1)
+local string mode=AiTelToken(text,2)
+local string side=AiTelToken(text,3)
+local integer firstId=1
+local integer lastId=AiExpMaxId
+local integer expId
+if AiTelToken(text,0)!="-aix" then
+return false
+endif
+if target!="" then
+if SubString(target,0,1)=="x" then
+set target=SubString(target,1,StringLength(target))
+endif
+if target!="all" then
+set firstId=S2I(target)
+set lastId=firstId
+endif
+if(mode!="on" and mode!="off")or(target!="all" and not AiExpIsKnown(firstId))then
+call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|6|7|all> <on|off> [s|c]")
+return false
+endif
+set expId=firstId
+loop
+exitwhen expId>lastId
+if AiExpIsKnown(expId)then
+if side=="" or side=="s" then
+set AiExpEnabled[expId*2]=(mode=="on")
+endif
+if side=="" or side=="c" then
+set AiExpEnabled[expId*2+1]=(mode=="on")
+endif
+endif
+set expId=expId+1
+endloop
+call AiTelEvent("A"+AiTelTime()+" p="+I2S(GetPlayerId(GetTriggerPlayer()))+" cmd="+target+"_"+mode+"_"+side)
+endif
+call AiExpShow(GetTriggerPlayer())
+return false
+endfunction
+function AiTelCommand takes nothing returns boolean
+if AiTelEnabled then
+call AiTelFlush()
+call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,15.,"AI telemetry saved: <Warcraft III folder>\\"+AiTelFile)
+else
+call AiTelStart()
+call AiTelFlush()
+call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,15.,"AI telemetry on, saved every minute to <Warcraft III folder>\\"+AiTelFile)
+endif
+return false
+endfunction
+function AiExpRegisterCommands takes player whichPlayer returns nothing
+local trigger t=CreateTrigger()
+call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-aix",false)
+call TriggerAddCondition(t,Condition(function AiExpCommand))
+set t=CreateTrigger()
+call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-ailog",true)
+call TriggerAddCondition(t,Condition(function AiTelCommand))
+set t=null
+endfunction
+function AiExpInit takes nothing returns nothing
+local integer expId=1
+local integer playerId=0
+loop
+exitwhen expId>AiExpMaxId
+set AiExpEnabled[expId*2]=true
+set AiExpEnabled[expId*2+1]=true
+set expId=expId+1
+endloop
+if FirstPlayingUser!=null then
+call AiExpRegisterCommands(FirstPlayingUser)
+endif
+loop
+exitwhen playerId>11
+if Player(playerId)!=FirstPlayingUser and(playerId==0 or playerId==6 or IsPlayerObserver(Player(playerId)))then
+call AiExpRegisterCommands(Player(playerId))
+endif
+set playerId=playerId+1
+endloop
+if AutoTestEnabled then
+set AiTelNewSide=GetRandomInt(0,1)
+set expId=1
+loop
+exitwhen expId>AiExpMaxId
+set AiExpEnabled[expId*2+1-AiTelNewSide]=false
+set expId=expId+1
+endloop
+set PendingGameModeCommand=AutoTestModeCommand
+set playerId=0
+loop
+exitwhen playerId>11
+if GetPlayerController(Player(playerId))==MAP_CONTROL_USER then
+call FogModifierStart(CreateFogModifierRect(Player(playerId),FOG_OF_WAR_VISIBLE,GetWorldBounds(),false,false))
+endif
+set playerId=playerId+1
+endloop
+call AiTelStart()
+endif
+endfunction
