@@ -106,5 +106,37 @@ class BlpTest(unittest.TestCase):
         self.assertEqual(out.getextrema()[3], (255, 255))
 
 
+import mpq_patch
+from w3x import Archive, LARGE_SECTOR_SIZE
+
+
+class MpqPatchTest(unittest.TestCase):
+    def test_table_keys_match_the_mpq_format(self):
+        self.assertEqual(mpq_patch.hash_string("(hash table)", 3), 0xC3AF3770)
+        self.assertEqual(mpq_patch.hash_string("(block table)", 3), 0xEC83B3A3)
+        data = bytes(range(256)) * 3 + b"xy"
+        self.assertEqual(mpq_patch.decrypt(mpq_patch.encrypt(data, 0x1234567), 0x1234567), data)
+
+    def test_replace_changes_only_the_script(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(lambda: [os.remove(os.path.join(tmp, f)) for f in os.listdir(tmp)] and os.rmdir(tmp))
+        mpq = os.path.join(tmp, "a.mpq")
+        def make(listfile):
+            a = Archive.create(mpq, 16, sector_size=LARGE_SECTOR_SIZE, listfile=listfile)
+            a.write("war3map.w3i", b"info" * 100)
+            a.write("scripts\\war3map.j", b"function main takes nothing returns nothing\rendfunction\r" * 50)
+            a.close()
+            return b"HM3W" + b"\0" * 508 + open(mpq, "rb").read()
+        with self.assertRaises(ValueError):                         # (listfile) written after the script
+            mpq_patch.replace_script(make(True), b"x")
+        original = make(False)
+        new_script = b"function main takes nothing returns nothing\rcall DoNothing()\rendfunction\r" * 60
+        patched = mpq_patch.replace_script(original, new_script)
+        self.assertEqual(mpq_patch.verify(original, patched), [])
+        m = mpq_patch.Mpq(patched)
+        self.assertEqual(m.read("scripts\\war3map.j"), new_script)
+        self.assertEqual(m.read("war3map.w3i"), b"info" * 100)
+
+
 if __name__ == "__main__":
     unittest.main()

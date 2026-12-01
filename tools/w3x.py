@@ -111,14 +111,14 @@ class Archive:
         self.path = path
 
     @classmethod
-    def create(cls, path, max_files, sector_size=DEFAULT_SECTOR_SIZE):
-        """Create a new empty MPQ v1 archive with a (listfile) (written at file offset 0).
+    def create(cls, path, max_files, sector_size=DEFAULT_SECTOR_SIZE, listfile=True):
+        """Create a new empty MPQ v1 archive, with a (listfile) unless disabled (written at file offset 0).
         max_files sizes the hash table (rounded up to a power of two)."""
         if os.path.exists(path):
             os.remove(path)
         h = ctypes.c_void_p()
         info = SFILE_CREATE_MPQ(cbSize=ctypes.sizeof(SFILE_CREATE_MPQ), dwMpqVersion=0,
-                                dwFileFlags1=MPQ_FILE_DEFAULT_INTERNAL, dwSectorSize=sector_size,
+                                dwFileFlags1=MPQ_FILE_DEFAULT_INTERNAL if listfile else 0, dwSectorSize=sector_size,
                                 dwMaxFileCount=max_files)
         if not S.SFileCreateArchive2(path.encode(), ctypes.byref(info), ctypes.byref(h)):
             raise OSError(f"create archive failed err={_err()} path={path}")
