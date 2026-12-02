@@ -10,7 +10,7 @@ The Warcraft III folder can also be given with the WC3_DIR environment variable.
 Collected runs go to build/autotest/<YYYYmmdd-HHMMSS>/ (git-ignored): telemetry.txt, LastReplay.w3g, report.md.
 """
 import argparse, datetime, math, os, re, shutil, sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNS_DIR = os.path.join(ROOT, "build", "autotest")
@@ -18,14 +18,15 @@ TELEMETRY_REL = os.path.join("DotA-AI", "telemetry.txt")
 REPLAY_REL = os.path.join("replay", "LastReplay.w3g")
 
 TEAMS = {0: "Sentinel", 1: "Scourge"}
-EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat",
+EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 weighted threat count",
                6: "X6 last-hit HP threshold", 7: "X7 harass mana floor"}
+AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}
 STUCK_SNAPSHOTS = 4          # same spot for this many consecutive 30 s snapshots (= 90 s+)
 STUCK_RADIUS = 150
 STUCK_IGNORE_BEFORE = 180    # heroes legitimately wait for the first creep wave
 FLAP_PER_SNAPSHOT = 10       # AI state changes within one 30 s window
 RETREAT_DEATH_WINDOW = 5     # died within N s of the low-HP retreat branch firing
-LINE_CAP = 5000              # AiTelLineCap in war3map.j
+LINE_CAP = 6000              # AiTelLineCap in pmv/globals.j
 
 _PRELOAD = re.compile(r'call Preload\( "(.*)" \)')
 
@@ -73,6 +74,8 @@ class Run:
         self.deaths = [r for r in self.records if r["kind"] == "D"]
         self.threads = [r for r in self.records if r["kind"] == "T"]
         self.exps = [r for r in self.records if r["kind"] == "X"]
+        self.details = {r["p"]: r for r in self.records if r["kind"] == "Q"}      # last one per player
+        self.buildings = [r for r in self.records if r["kind"] == "B"]
         self.by_player = defaultdict(list)
         for s in self.snaps:
             self.by_player[s["p"]].append(s)
@@ -167,6 +170,19 @@ class Run:
                 out[team_of(pid)] += 1
         return out
 
+    def state_share(self):
+        """{team: {state: share of AI decision ticks}} from the last Q line of each computer player."""
+        out = {0: Counter(), 1: Counter()}
+        for pid, q in self.details.items():
+            snaps = self.by_player.get(pid)
+            if not snaps or snaps[-1].get("c") != 1:
+                continue
+            for part in str(q.get("sh", "")).split(","):
+                if ":" in part:
+                    state, ticks = part.split(":")
+                    out[team_of(pid)][int(state)] += int(ticks)
+        return {t: {k: v / sum(c.values()) for k, v in c.items()} if c else {} for t, c in out.items()}
+
     def human_heroes(self):
         """[(player, name, first t)] human slots that got a hero (the autotest host slot must stay hero-less)."""
         found = []
@@ -199,8 +215,14 @@ def report(run, prev=None):
         result = {1: "Sentinel won", 2: "Scourge won", 0: "time limit reached"}.get(run.end.get("w"), "?")
     else:
         result = "**no END record**: the game crashed, was left early, or is still running"
+    ab = h.get("ab")
+    if ab is not None:
+        new_logic = {"split": "each experiment on for one random side (see the experiments table)",
+                     "off": "every experiment off (safe baseline build)", "both": "every experiment on for both sides"}.get(ab, ab)
+    else:
+        new_logic = TEAMS.get(new_side, "both teams (normal build)")
     out += [f"- build: `{h.get('v', '?')}`  autotest: {h.get('at', '?')}  mode: `{h.get('mode', '') or '-'}`",
-            f"- new logic: {TEAMS.get(new_side, 'both teams (normal build)')}",
+            f"- new logic: {new_logic}",
             f"- game time: {run.duration // 60}:{run.duration % 60:02d}  result: {result}",
             f"- records: {len(run.records)}" + ("  **(line cap reached, log truncated)**" if len(run.records) >= LINE_CAP else ""),
             ""]
@@ -242,6 +264,22 @@ def report(run, prev=None):
             out.append(f"\n**Enabled but never triggered:** {', '.join(never)}")
         out.append("")
 
+    share = run.state_share()
+    if any(share.values()):
+        states = sorted({k for t in share.values() for k in t})
+        out += ["## AI state time (share of decision ticks, computer heroes)", "",
+                "| side | " + " | ".join(AI_STATES.get(k, str(k)) for k in states) + " |",
+                "|---|" + "---|" * len(states)]
+        for team in (0, 1):
+            out.append(f"| {TEAMS[team]} | " + " | ".join(f"{share[team].get(k, 0):.0%}" for k in states) + " |")
+        out.append("")
+    if run.buildings:
+        out += ["## Buildings and bosses", ""]
+        for b in run.buildings:
+            o = b.get("o", -1)
+            side = "Sentinel" if o == 0 else "Scourge" if o == 6 else "neutral"
+            out.append(f"- {b['t'] // 60}:{b['t'] % 60:02d} {side} {b.get('n', '?')} killed by p{b.get('k', '?')}")
+        out.append("")
     out += ["## Health checks", ""]
     aborts, gaborts = run.thread_aborts(), run.global_thread_aborts()
     out.append(f"- hero AI ticks aborted (op limit / crash): "

@@ -77,10 +77,16 @@ Both the normal map and its autotest variant are attached to the release. Each t
 
 ```bash
 # base map (not in the repo): ../maps-base/DotA v6.83dAI PMV 1.42 EN.w3x, or --base / $PMV_BASE
-python3 tools/pmv_build.py --label r2
-#  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r2.w3x            experiments on for both sides; type -ailog for telemetry
-#  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r2-autotest.w3x   unattended A/B game
+python3 tools/pmv_build.py --label r3
+#  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r3.w3x            experiments on for both sides; type -ailog for telemetry
+#  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r3-autotest.w3x   unattended A/B game, each experiment on one random side
+#  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r3-safe.w3x       like autotest with every experiment off (baseline / fallback)
+
+# publish the three maps as a GitHub prerelease (commit and push first; needs the personal gh profile)
+GH_CONFIG_DIR=~/.config/gh-personal python3 tools/pmv_build.py --label r3 --publish -m "what to test"
 ```
+
+Publishing refuses to run without an explicit `GH_CONFIG_DIR`, so the default gh profile is never used.
 
 The PMV script is obfuscated. The changes are written with this repository's readable names (`pmv/core.j`, `pmv/globals.j`, and the edit list in `tools/pmv_build.py`) and translated with `pmv/names.json`. `tools/pmv_build.py --remap <readable war3map.j>` regenerates that file with `tools/jassmap.py`. The build fails if pjass reports any error the base script does not already have.
 
@@ -103,7 +109,8 @@ The map writes a small log (well under 1 MB per game) to `<Warcraft III folder>\
 
 - every 30 s, one line per hero: level, K/D/A, last hits/denies, gold, AI state, HP/mana %, position, AI state changes, and AI tick counters;
 - trigger counts per experiment and side, and enter/finish counters for the periodic AI threads (a tick that enters but never finishes was aborted by the op limit or a crash);
-- hero deaths (with time since the low-HP retreat branch last fired), `-aix` changes, and the result.
+- hero deaths (with time since the low-HP retreat branch last fired), `-aix` changes, and the result;
+- PMV maps also record each hero's time per AI state and items, and the deaths of towers, barracks, the Ancients and bosses.
 
 Logging stops at 60 minutes game time. After a game, collect and summarise it on the machine that sees the Warcraft III folder:
 
@@ -119,7 +126,7 @@ python3 tools/autotest_report.py report                                  # re-pr
 | command | effect |
 |---|---|
 | `-aix` | show each experiment's state and trigger count for both sides |
-| `-aix <1\|2\|6\|7\|all> <on\|off> [s\|c]` | switch an experiment on or off, for both sides or only Sentinel (`s`) or Scourge (`c`) |
+| `-aix <1\|2\|4\|6\|7\|all> <on\|off> [s\|c]` | switch an experiment on or off, for both sides or only Sentinel (`s`) or Scourge (`c`) |
 | `-ailog` | start telemetry in a normal game, or save it immediately if it is already running |
 
 ### Current AI experiments
@@ -130,6 +137,7 @@ All experiments are on for both sides in the normal map.
 |---|---|
 | X1 | When allies join an attack on one target, only one of them uses a stun/disable, and nobody does while the target is already stunned. The others attack. |
 | X2 | A low-HP retreat is no longer overridden by later decisions in the same AI tick (consumables are still used). |
+| X4 | In the retreat threat count, nearby heroes are weighted by level and HP (0.5–2) instead of counting one each (PMV maps only). |
 | X6 | The last-hit/deny HP threshold follows the hero's estimated attack damage instead of a fixed 150 HP. The trigger count is the number of last-hit/deny attack decisions on both sides. |
 | X7 | Below 35% mana, heroes stop casting harass spells unless the target can be killed. |
 

@@ -60,6 +60,20 @@ class ReportTest(unittest.TestCase):
         self.assertIn("| X2 keep low-HP retreat | on / 9 | off / 0 |", text)
 
 
+class ReportDetailTest(unittest.TestCase):
+    def test_state_share_buildings_and_split_ab(self):
+        run = ReportTest.run_of(self, [
+            "H t=0 base=pmv v=x at=1 ab=split mode=ap", snap(60, 1), snap(60, 7),
+            "Q t=60 p=1 sh=1:45,9:15, it=0,0,0,0,0,0,", "Q t=60 p=7 sh=1:60, it=0,0,0,0,0,0,",
+            "B t=50 o=6 k=1 u=1 n=Scourge Tower Level 1",
+            "X t=60 s=0 x1=1:0 x2=0:0 x4=1:3 x6=0:5 x7=1:0", "X t=60 s=1 x1=0:0 x2=1:2 x4=0:0 x6=1:6 x7=0:0"])
+        self.assertEqual(run.state_share()[0], {1: 0.75, 9: 0.25})
+        text = ar.report(run)
+        self.assertIn("each experiment on for one random side", text)
+        self.assertIn("0:50 Scourge Scourge Tower Level 1 killed by p1", text)
+        self.assertIn("| X4 weighted threat count | on / 3 | off / 0 |", text)
+
+
 class AutotestMapTest(unittest.TestCase):
     def test_slots_become_one_human_eight_computers_one_neutral(self):
         w3i = open(os.path.join(ROOT, "src", "War3map.w3i"), "rb").read()

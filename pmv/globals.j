@@ -1,8 +1,9 @@
 constant boolean AutoTestEnabled=false
+constant boolean AutoTestAllOff=false
 constant string AutoTestModeCommand="ap"
 constant string AiTelFile="DotA-AI\\telemetry.txt"
 constant string AiTelBuild="@@BUILD@@"
-constant integer AiTelLineCap=5000
+constant integer AiTelLineCap=6000
 constant integer AiTelEventCap=1500
 constant real AiTelSnapshotInterval=30.
 constant real AiTelFlushInterval=60.
@@ -13,7 +14,6 @@ boolean AiTelEnabled=false
 boolean AiTelGameOver=false
 integer AiTelLineCount=0
 integer AiTelEventCount=0
-integer AiTelNewSide=-1
 real AiTelNextFlush=0.
 trigger AiTelTimerTrigger=null
 string array AiTelLine
@@ -24,3 +24,5 @@ integer array AiTelThreadDone
 integer array AiTelStateChanges
 integer array AiTelLastState
 real array AiTelRetreatTime
+integer array AiTelStateTime
+trigger AiTelDeathTrigger=null

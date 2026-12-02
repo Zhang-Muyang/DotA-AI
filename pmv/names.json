@@ -663,6 +663,7 @@
 "EvalAiCreepAdvantageWithoutThreat": "GMG",
 "EvaluateAndIssueHeroRetreat": "DQG",
 "EvaluateHeroLaneAssignment": "ZE7",
+"EvaluateHeroSurroundingThreat": "DIG",
 "EventUnitHasAbilityA0DW": "UJD",
 "ExecuteA2QTChanneledNova": "WOE",
 "ExecuteFuncIf": "PP8",
@@ -4201,6 +4202,24 @@
 "searchLoc": "b5"
 },
 "EnumRunHeroAiThread": {},
+"EvaluateHeroSurroundingThreat": {
+"CoordTransformFactorA": "FA7",
+"CoordTransformFactorB": "FB7",
+"alliedHeroCount": "k",
+"enemyHeroNearby": "DKG",
+"enemyInRangeFlag": "DNG",
+"enumUnit": "Y47",
+"hasEnemyTarget": "L37",
+"heroUnit": "it",
+"isTauntHero": "DPG",
+"nearFriendlyBase": "DOG",
+"owningPlayer": "pl",
+"playerId": "O5",
+"structureScore": "j",
+"tempInt": "DMG",
+"threatDetected": "DJG",
+"threatScore": "YWF"
+},
 "HandleTeamOneVictory": {
 "FormattedNameText": "ND",
 "PerformGameOverCleanup": "TC9",

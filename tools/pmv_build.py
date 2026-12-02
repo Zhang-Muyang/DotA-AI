@@ -5,7 +5,11 @@ Usage:
   python3 tools/pmv_build.py [--base MAP.w3x] [--label L]
       -> build/pmv/<base name>-<label>.w3x            experiments on for both sides, `-ailog` for telemetry
          build/pmv/<base name>-<label>-autotest.w3x   unattended A/B game (see README)
+         build/pmv/<base name>-<label>-safe.w3x       like autotest, but every experiment off (baseline)
+  python3 tools/pmv_build.py --label L --publish -m "notes"   also publish the three maps as a GitHub prerelease
   python3 tools/pmv_build.py --remap READABLE.j     regenerate pmv/names.json (readable -> PMV names)
+
+Publishing runs gh only with an explicit GH_CONFIG_DIR (a personal gh profile), never the default one.
 
 The base map is not in the repository; the default path is ../maps-base/<BASE_FILE> next to the repo
 (override with --base or $PMV_BASE). Only the base map's war3map.j is replaced (tools/mpq_patch.py);
@@ -34,12 +38,12 @@ MANUAL_NAMES = {
                   "RunAiMainPeriodicLoop": "L3F", "AiRunShoppingChecksForAllPlayers": "B4F",
                   "AiTryOrganizeGank": "PTG", "OnUnitDeathHandler": "R49",
                   "HandleTeamOneVictory": "T19", "HandleTeamTwoVictory": "T69", "main": "main",
-                  "IsUnitOrderInterruptible": "is"},
+                  "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG"},
     "globals": {"PlayerAssistCount": "IU", "WinningTeamId": "O44"},
 }
 EDITED_FUNCTIONS = ["HeroAiMainDecisionRoutine", "EnumRunHeroAiThread", "AiEngageTargetWithAllies",
                     "AiLastHitOrDenyLowHealthTarget", "AiHarassCastByHeroType", "OnUnitDeathHandler",
-                    "HandleTeamOneVictory", "HandleTeamTwoVictory"]
+                    "HandleTeamOneVictory", "HandleTeamTwoVictory", "EvaluateHeroSurroundingThreat"]
 TRACED = [  # (wrapper, wrapped function, enter/finish counter slot)
     ("AiTelTracedMainLoop", "RunAiMainPeriodicLoop", 16), ("AiTelTracedShopping", "AiRunShoppingChecksForAllPlayers", 32),
     ("AiTelTracedGank", "AiTryOrganizeGank", 48), ("AiTelTracedHeroTick", "TickHeroAiAndVisibility", 64)]
@@ -54,6 +58,9 @@ set AiTelThreadDone[playerId]=AiTelThreadDone[playerId]+1
 if PlayerLaneRole[playerId]!=AiTelLastState[playerId]then
 set AiTelStateChanges[playerId]=AiTelStateChanges[playerId]+1
 set AiTelLastState[playerId]=PlayerLaneRole[playerId]
+endif
+if PlayerLaneRole[playerId]>=0 and PlayerLaneRole[playerId]<12 then
+set AiTelStateTime[playerId*12+PlayerLaneRole[playerId]]=AiTelStateTime[playerId*12+PlayerLaneRole[playerId]]+1
 endif
 endfunction
 """
@@ -115,6 +122,19 @@ EDITS = [
     ("AiLastHitOrDenyLowHealthTarget", "GetUnitState(enumUnit,UNIT_STATE_LIFE)<150.", "GetUnitState(enumUnit,UNIT_STATE_LIFE)<lastHitHp", 2),
     ("AiLastHitOrDenyLowHealthTarget", "set enumUnit=null\nif((lastHitTarget!=null)and(",
      "set enumUnit=null\nif lastHitTarget!=null or denyTarget!=null then\ncall AiExpHit(6,playerId)\nendif\nif((lastHitTarget!=null)and("),
+    # X4: nearby heroes count by level and HP instead of one each (same-level, full-HP heroes still count 1)
+    ("EvaluateHeroSurroundingThreat", "local boolean isTauntHero=false\n",
+     "local boolean isTauntHero=false\nlocal real x4Threat=0.\nlocal real x4Ally=0.\nlocal integer x4Enemies=0\nlocal integer x4Weighted\n"),
+    ("EvaluateHeroSurroundingThreat", "set threatScore=threatScore-1\nset hasEnemyTarget=true\n",
+     "set threatScore=threatScore-1\nset hasEnemyTarget=true\nset x4Enemies=x4Enemies+1\n"
+     "set x4Threat=x4Threat+AiThreatWeight(enumUnit,heroUnit)\n"),
+    ("EvaluateHeroSurroundingThreat", "set alliedHeroCount=alliedHeroCount+1\n",
+     "set alliedHeroCount=alliedHeroCount+1\nset x4Ally=x4Ally+AiThreatWeight(enumUnit,heroUnit)\n"),
+    ("EvaluateHeroSurroundingThreat", "if(enemyInRangeFlag)then\nset threatScore=threatScore-1\n",
+     "if AiExpOn(4,playerId)then\nset x4Weighted=R2I(x4Ally+.5)\n"
+     "if x4Weighted!=alliedHeroCount or R2I(x4Threat+.5)!=x4Enemies then\ncall AiExpHit(4,playerId)\nendif\n"
+     "set alliedHeroCount=x4Weighted\nset threatScore=threatScore+x4Enemies-R2I(x4Threat+.5)\nendif\n"
+     "if(enemyInRangeFlag)then\nset threatScore=threatScore-1\n"),
     # X7: harass mana floor
     ("AiHarassCastByHeroType", 'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n',
      'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n'
@@ -156,12 +176,17 @@ def replace_once(text, old, new, count=1, where="script"):
     return text.replace(old, new)
 
 
-def patch(script, names, build_label, autotest):
+VARIANTS = {"": "normal", "-autotest": "autotest", "-safe": "safe"}
+
+
+def patch(script, names, build_label, variant):
     tr = Translator(names)
     text = script.decode("latin-1").replace("\r", "\n")
     globals_block = open(os.path.join(PMV_DIR, "globals.j")).read().replace("@@BUILD@@", build_label)
-    if autotest:
+    if variant in ("autotest", "safe"):
         globals_block = replace_once(globals_block, "constant boolean AutoTestEnabled=false", "constant boolean AutoTestEnabled=true")
+    if variant == "safe":
+        globals_block = replace_once(globals_block, "constant boolean AutoTestAllOff=false", "constant boolean AutoTestAllOff=true")
     text = replace_once(text, "\nendglobals\n", "\n" + tr(globals_block) + "endglobals\n")
     text = text.replace("\nendglobals\n", "\nendglobals\n" + tr(open(os.path.join(PMV_DIR, "core.j")).read()), 1)
     for item in EDITS:
@@ -196,6 +221,43 @@ def pjass_errors(script):
     return sorted(re.sub(r"^.*?:\d+: ", "", l) for l in out.splitlines() if re.match(r".*\.j:\d+: ", l))
 
 
+EXPERIMENT_NOTES = """| id | change |
+|---|---|
+| X1 | allies joining an attack do not stack stuns/disables on one target |
+| X2 | a low-HP retreat is not overridden later in the same AI tick |
+| X4 | nearby heroes are weighted by level and HP in the retreat threat count |
+| X6 | last-hit/deny HP threshold follows the hero's damage |
+| X7 | below 35% mana, no harass spells unless the target can be killed |"""
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", ROOT, *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def publish(paths, label, message):
+    if not os.environ.get("GH_CONFIG_DIR"):
+        sys.exit("refusing to publish: set GH_CONFIG_DIR to the personal gh profile (the default gh profile is not used here)")
+    if git("status", "--porcelain"):
+        sys.exit("refusing to publish: commit your changes first")
+    sha = git("rev-parse", "HEAD")
+    if not git("branch", "-r", "--contains", sha):
+        sys.exit(f"refusing to publish: HEAD {sha[:7]} is not pushed")
+    repo = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", git("remote", "get-url", "origin")).group(1)
+    tag = f"test/pmv-{label}"
+    names = [os.path.basename(p) for p in paths]
+    notes = "\n".join([
+        f"PMV 1.42 AI test build **{label}** (commit `{sha[:7]}`). {message}".strip(), "",
+        "| file | use |", "|---|---|",
+        f"| `{names[0]}` | play normally; experiments on for both sides; type `-ailog` to record telemetry |",
+        f"| `{names[1]}` | unattended A/B game: sit in a Sentinel slot, 4 computers per side, do not pick a hero |",
+        f"| `{names[2]}` | same as autotest with every experiment off (baseline / fallback if the others misbehave) |",
+        "", "Telemetry: `<Warcraft III folder>\\DotA-AI\\telemetry.txt`. In game: `-aix` shows and toggles experiments.", "",
+        EXPERIMENT_NOTES])
+    subprocess.run(["gh", "release", "create", tag, *paths, "-R", repo, "--target", sha, "--prerelease",
+                    "--title", f"PMV AI test {label}", "--notes", notes], check=True)
+    print(f"https://github.com/{repo}/releases/tag/{tag}")
+
+
 def remap(readable):
     import jassmap
     names = jassmap.build_map(readable, BASE_SCRIPT_CACHE, JASS_DIR)
@@ -219,6 +281,8 @@ def main():
     p.add_argument("--base", default=os.environ.get("PMV_BASE", os.path.join(ROOT, "..", "maps-base", BASE_FILE)))
     p.add_argument("--label", default=datetime.datetime.now().strftime("t%m%d-%H%M"))
     p.add_argument("--remap", metavar="READABLE.j", help="regenerate pmv/names.json from a readable script")
+    p.add_argument("--publish", action="store_true", help="publish the built maps as a GitHub prerelease")
+    p.add_argument("-m", "--message", default="", help="release notes for --publish")
     a = p.parse_args()
     import hashlib
     base = open(a.base, "rb").read()
@@ -234,9 +298,10 @@ def main():
     names = json.load(open(NAMES))
     base_errors = pjass_errors(script)
     stem = os.path.splitext(os.path.basename(a.base))[0]
-    for autotest in (False, True):
-        label = f"{a.label}-autotest" if autotest else a.label
-        new_script = patch(script, names, f"pmv1.42-{label}", autotest)
+    built = []
+    for suffix, variant in VARIANTS.items():
+        label = a.label + suffix
+        new_script = patch(script, names, f"pmv1.42-{label}", variant)
         errors = pjass_errors(new_script)
         if errors is not None and errors != base_errors:
             sys.exit(f"pjass: new errors compared with the base script:\n" + "\n".join(sorted(set(errors) - set(base_errors))))
@@ -246,7 +311,10 @@ def main():
         if problems:
             sys.exit("not written: " + "; ".join(problems))
         open(out, "wb").write(patched)
+        built.append(out)
         print(f"built {out} ({len(patched):,} bytes)" + ("" if errors is not None else "  [pjass not found: syntax not checked]"))
+    if a.publish:
+        publish(built, a.label, a.message)
 
 
 if __name__ == "__main__":

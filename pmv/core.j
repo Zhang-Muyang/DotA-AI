@@ -5,13 +5,15 @@ endif
 return 0
 endfunction
 function AiExpIsKnown takes integer expId returns boolean
-return expId==1 or expId==2 or expId==6 or expId==7
+return expId==1 or expId==2 or expId==4 or expId==6 or expId==7
 endfunction
 function AiExpName takes integer expId returns string
 if expId==1 then
 return "X1 no stacked disables"
 elseif expId==2 then
 return "X2 keep low-HP retreat"
+elseif expId==4 then
+return "X4 weighted threat count"
 elseif expId==6 then
 return "X6 last-hit HP threshold"
 elseif expId==7 then
@@ -38,6 +40,11 @@ endfunction
 function AiEstimateLastHitHp takes unit heroUnit returns real
 local integer primaryStat=IMaxBJ(GetHeroStr(heroUnit,true),IMaxBJ(GetHeroAgi(heroUnit,true),GetHeroInt(heroUnit,true)))
 return RMinBJ(RMaxBJ((45.+primaryStat)*1.1+10.,70.),300.)
+endfunction
+function AiThreatWeight takes unit otherHero,unit selfHero returns real
+local real levelFactor=(GetHeroLevel(otherHero)+3.)/(GetHeroLevel(selfHero)+3.)
+local real lifeFactor=.5+.005*GetUnitLifePercent(otherHero)
+return RMinBJ(RMaxBJ(levelFactor*lifeFactor,.5),2.)
 endfunction
 function AiTelTime takes nothing returns string
 return " t="+I2S(R2I(ElapsedGameSeconds))
@@ -83,6 +90,30 @@ endif
 set heroUnit=null
 set whichPlayer=null
 endfunction
+function AiTelDetailPlayer takes integer playerId returns nothing
+local unit heroUnit=TrackedSideUnit[playerId]
+local string line
+local integer i=0
+if GetPlayerSlotState(Player(playerId))==PLAYER_SLOT_STATE_PLAYING and heroUnit!=null then
+set line="Q"+AiTelTime()+" p="+I2S(playerId)+" sh="
+loop
+exitwhen i>11
+if AiTelStateTime[playerId*12+i]>0 then
+set line=line+I2S(i)+":"+I2S(AiTelStateTime[playerId*12+i])+","
+endif
+set i=i+1
+endloop
+set line=line+" it="
+set i=0
+loop
+exitwhen i>5
+set line=line+I2S(GetItemTypeId(UnitItemInSlot(heroUnit,i)))+","
+set i=i+1
+endloop
+call AiTelAdd(line)
+endif
+set heroUnit=null
+endfunction
 function AiTelExpLine takes integer team returns string
 local string line="X"+AiTelTime()+" s="+I2S(team)
 local integer expId=1
@@ -104,6 +135,7 @@ loop
 exitwhen playerId>11
 if playerId!=6 then
 call AiTelSnapshotPlayer(playerId)
+call AiTelDetailPlayer(playerId)
 endif
 set playerId=playerId+1
 endloop
@@ -144,16 +176,43 @@ set sinceRetreat=I2S(R2I(ElapsedGameSeconds-AiTelRetreatTime[victimId]))
 endif
 call AiTelEvent("D"+AiTelTime()+" v="+I2S(victimId)+" k="+I2S(GetPlayerId(killerOwner))+" lv="+I2S(GetHeroLevel(victimUnit))+" st="+I2S(PlayerLaneRole[victimId])+" rt="+sinceRetreat)
 endfunction
+function AiTelOnUnitDeath takes nothing returns boolean
+local unit dyingUnit=GetTriggerUnit()
+local integer ownerId=GetPlayerId(GetOwningPlayer(dyingUnit))
+local boolean isBaseStructure=IsUnitType(dyingUnit,UNIT_TYPE_STRUCTURE)and(ownerId==0 or ownerId==6 or ownerId>=12)
+local boolean isBoss=ownerId==PLAYER_NEUTRAL_AGGRESSIVE and GetUnitState(dyingUnit,UNIT_STATE_MAX_LIFE)>=4000.
+if AiTelEnabled and not AiTelGameOver and(isBaseStructure or isBoss)then
+call AiTelEvent("B"+AiTelTime()+" o="+I2S(ownerId)+" k="+I2S(GetPlayerId(GetOwningPlayer(GetKillingUnit())))+" u="+I2S(GetUnitTypeId(dyingUnit))+" n="+GetUnitName(dyingUnit))
+endif
+set dyingUnit=null
+return false
+endfunction
+function AiTelABMode takes nothing returns string
+if not AutoTestEnabled then
+return "both"
+elseif AutoTestAllOff then
+return "off"
+endif
+return "split"
+endfunction
 function AiTelStart takes nothing returns nothing
+local integer playerId=0
 if AiTelEnabled then
 return
 endif
 set AiTelEnabled=true
 set AiTelNextFlush=ElapsedGameSeconds+AiTelFlushInterval
-call AiTelAdd("H"+AiTelTime()+" base=pmv v="+AiTelBuild+" at="+AiTelBoolStr(AutoTestEnabled)+" new="+I2S(AiTelNewSide)+" mode="+PendingGameModeCommand)
+call AiTelAdd("H"+AiTelTime()+" base=pmv v="+AiTelBuild+" at="+AiTelBoolStr(AutoTestEnabled)+" ab="+AiTelABMode()+" mode="+PendingGameModeCommand)
 set AiTelTimerTrigger=CreateTrigger()
 call TriggerRegisterTimerEvent(AiTelTimerTrigger,AiTelSnapshotInterval,true)
 call TriggerAddCondition(AiTelTimerTrigger,Condition(function AiTelOnTimer))
+set AiTelDeathTrigger=CreateTrigger()
+loop
+exitwhen playerId>15
+call TriggerRegisterPlayerUnitEvent(AiTelDeathTrigger,Player(playerId),EVENT_PLAYER_UNIT_DEATH,null)
+set playerId=playerId+1
+endloop
+call TriggerAddCondition(AiTelDeathTrigger,Condition(function AiTelOnUnitDeath))
 endfunction
 function AiTelToken takes string text,integer index returns string
 local integer i=0
@@ -192,7 +251,7 @@ call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"|cffffcc00"+AiExpName(expId)+
 endif
 set expId=expId+1
 endloop
-call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|6|7|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
+call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
 endfunction
 function AiExpCommand takes nothing returns boolean
 local string text=StringCase(GetEventPlayerChatString(),false)
@@ -214,7 +273,7 @@ set firstId=S2I(target)
 set lastId=firstId
 endif
 if(mode!="on" and mode!="off")or(target!="all" and not AiExpIsKnown(firstId))then
-call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|6|7|all> <on|off> [s|c]")
+call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|all> <on|off> [s|c]")
 return false
 endif
 set expId=firstId
@@ -275,11 +334,15 @@ endif
 set playerId=playerId+1
 endloop
 if AutoTestEnabled then
-set AiTelNewSide=GetRandomInt(0,1)
 set expId=1
 loop
 exitwhen expId>AiExpMaxId
-set AiExpEnabled[expId*2+1-AiTelNewSide]=false
+if AutoTestAllOff then
+set AiExpEnabled[expId*2]=false
+set AiExpEnabled[expId*2+1]=false
+else
+set AiExpEnabled[expId*2+GetRandomInt(0,1)]=false
+endif
 set expId=expId+1
 endloop
 set PendingGameModeCommand=AutoTestModeCommand

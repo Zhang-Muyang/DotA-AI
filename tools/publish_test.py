@@ -59,6 +59,8 @@ def main():
     p.add_argument("--prune", type=int, metavar="N", help="after publishing, keep only the newest N test releases")
     p.add_argument("--dry-run", action="store_true", help="build, but only print the gh commands")
     a = p.parse_args()
+    if not a.dry_run and not os.environ.get("GH_CONFIG_DIR"):
+        sys.exit("refusing to publish: set GH_CONFIG_DIR to the personal gh profile (the default gh profile is not used here)")
 
     if not re.fullmatch(r"[A-Za-z0-9._-]+", a.label):
         sys.exit("--label may only contain letters, digits, '.', '_' and '-'")
