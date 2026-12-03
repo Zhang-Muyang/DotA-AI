@@ -88,6 +88,8 @@ GH_CONFIG_DIR=~/.config/gh-personal python3 tools/pmv_build.py --label r3 --publ
 
 Publishing refuses to run without an explicit `GH_CONFIG_DIR`, so the default gh profile is never used.
 
+Without gh: `python3 tools/pmv_build.py --label r3 --upload -m "what to test"` force-pushes a single commit with just the three maps (named `pmv-<label>*.w3x`) and a download page to the `test-builds` branch, using git only. Download them from `https://github.com/<owner>/<repo>/tree/test-builds`.
+
 The PMV script is obfuscated. The changes are written with this repository's readable names (`pmv/core.j`, `pmv/globals.j`, and the edit list in `tools/pmv_build.py`) and translated with `pmv/names.json`. `tools/pmv_build.py --remap <readable war3map.j>` regenerates that file with `tools/jassmap.py`. The build fails if pjass reports any error the base script does not already have.
 
 To run the autotest map: **Single Player → Custom Game**, pick the `-autotest` map, sit in a **Sentinel** slot, set the other 4 Sentinel slots and 4 Scourge slots to **Computer** (leave one Scourge slot open, so it is 4 vs 4), and start. Do not pick a hero. The mode (`-ap`) is applied automatically and you get full map vision. The report warns if the teams are uneven or if your slot got a hero.

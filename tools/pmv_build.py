@@ -9,7 +9,11 @@ Usage:
   python3 tools/pmv_build.py --label L --publish -m "notes"   also publish the three maps as a GitHub prerelease
   python3 tools/pmv_build.py --remap READABLE.j     regenerate pmv/names.json (readable -> PMV names)
 
+  python3 tools/pmv_build.py --label L --upload      also push the three maps to the `test-builds` branch (git only, no gh)
+
 Publishing runs gh only with an explicit GH_CONFIG_DIR (a personal gh profile), never the default one.
+--upload only uses git with this repository's own config: it writes one commit (latest maps only) with
+plumbing commands and force-pushes it to origin/test-builds; the working tree and branch are untouched.
 
 The base map is not in the repository; the default path is ../maps-base/<BASE_FILE> next to the repo
 (override with --base or $PMV_BASE). Only the base map's war3map.j is replaced (tools/mpq_patch.py);
@@ -258,6 +262,33 @@ def publish(paths, label, message):
     print(f"https://github.com/{repo}/releases/tag/{tag}")
 
 
+UPLOAD_BRANCH = "test-builds"
+
+
+def upload(paths, label, message):
+    """Replace origin/test-builds with a single commit holding just these maps and an index page."""
+    repo = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", git("remote", "get-url", "origin")).group(1)
+    sha = git("rev-parse", "--short", "HEAD")
+    entries, rows = [], []
+    for path in paths:
+        name = "pmv-" + os.path.basename(path).rsplit(" EN-", 1)[-1]
+        blob = git("hash-object", "-w", path)
+        entries.append(f"100644 blob {blob}\t{name}")
+        rows.append(f"- [{name}](https://github.com/{repo}/raw/{UPLOAD_BRANCH}/{name})")
+    index = "\n".join([f"# PMV AI test build {label}", "", f"Built from `{sha}`. {message}".strip(), "",
+                        "Click a link to download:", "", *rows, "", EXPERIMENT_NOTES, ""])
+    blob = subprocess.run(["git", "-C", ROOT, "hash-object", "-w", "--stdin"], input=index, capture_output=True,
+                          text=True, check=True).stdout.strip()
+    entries.append(f"100644 blob {blob}\tREADME.md")
+    tree = subprocess.run(["git", "-C", ROOT, "mktree"], input="\n".join(entries) + "\n", capture_output=True,
+                          text=True, check=True).stdout.strip()
+    commit = git("commit-tree", tree, "-m", f"PMV AI test build {label} (from {sha})")
+    git("push", "--force", "origin", f"{commit}:refs/heads/{UPLOAD_BRANCH}")
+    print(f"https://github.com/{repo}/tree/{UPLOAD_BRANCH}")
+    for row in rows:
+        print(row)
+
+
 def remap(readable):
     import jassmap
     names = jassmap.build_map(readable, BASE_SCRIPT_CACHE, JASS_DIR)
@@ -282,7 +313,8 @@ def main():
     p.add_argument("--label", default=datetime.datetime.now().strftime("t%m%d-%H%M"))
     p.add_argument("--remap", metavar="READABLE.j", help="regenerate pmv/names.json from a readable script")
     p.add_argument("--publish", action="store_true", help="publish the built maps as a GitHub prerelease")
-    p.add_argument("-m", "--message", default="", help="release notes for --publish")
+    p.add_argument("--upload", action="store_true", help="push the built maps to the test-builds branch (git only)")
+    p.add_argument("-m", "--message", default="", help="notes for --publish / --upload")
     a = p.parse_args()
     import hashlib
     base = open(a.base, "rb").read()
@@ -315,6 +347,8 @@ def main():
         print(f"built {out} ({len(patched):,} bytes)" + ("" if errors is not None else "  [pjass not found: syntax not checked]"))
     if a.publish:
         publish(built, a.label, a.message)
+    if a.upload:
+        upload(built, a.label, a.message)
 
 
 if __name__ == "__main__":
