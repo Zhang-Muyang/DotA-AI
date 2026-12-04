@@ -43,13 +43,13 @@ MANUAL_NAMES = {
                   "AiTryOrganizeGank": "PTG", "OnUnitDeathHandler": "R49",
                   "HandleTeamOneVictory": "T19", "HandleTeamTwoVictory": "T69", "main": "main",
                   "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG",
-                  "AttemptTeleportOrBlinkToTarget": "FZ8"},
+                  "AttemptTeleportOrBlinkToTarget": "FZ8", "SpawnCreepWavesForClearedLanes": "ZE9"},
     "globals": {"PlayerAssistCount": "IU", "WinningTeamId": "O44", "Team2PrimaryLaneChoice": "G2"},
 }
 EDITED_FUNCTIONS = ["HeroAiMainDecisionRoutine", "EnumRunHeroAiThread", "AiEngageTargetWithAllies",
                     "AiLastHitOrDenyLowHealthTarget", "AiHarassCastByHeroType", "OnUnitDeathHandler",
                     "HandleTeamOneVictory", "HandleTeamTwoVictory", "EvaluateHeroSurroundingThreat",
-                    "SelectLaneForScourgeHero", "SelectLaneForSentinelHero"]
+                    "SelectLaneForScourgeHero", "SelectLaneForSentinelHero", "SpawnCreepWavesForClearedLanes"]
 TRACED = [  # (wrapper, wrapped function, enter/finish counter slot)
     ("AiTelTracedMainLoop", "RunAiMainPeriodicLoop", 16), ("AiTelTracedShopping", "AiRunShoppingChecksForAllPlayers", 32),
     ("AiTelTracedGank", "AiTryOrganizeGank", 48), ("AiTelTracedHeroTick", "TickHeroAiAndVisibility", 64)]
@@ -172,6 +172,9 @@ EDITS = [
      "if AiExpOn(9,playerId)and x9Far>0 and x4Enemies+x9Far>=3 and alliedHeroCount+1<x4Enemies+x9Far then\n"
      "set threatScore=threatScore-R2I(x9FarW+.5)\ncall AiExpHit(9,playerId)\nendif\n"
      "if(enemyInRangeFlag)then\nset threatScore=threatScore-1\n"),
+    # X10: the neutral respawn check records when it actually runs, so stacking is timed from the real spawn clock
+    ("SpawnCreepWavesForClearedLanes", "if FirstExecutionFlag==false then\nreturn false\nendif\n",
+     "if FirstExecutionFlag==false then\nreturn false\nendif\ncall AiStackOnSpawnCheck()\n"),
     # X7: harass mana floor
     ("AiHarassCastByHeroType", 'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n',
      'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n'
@@ -214,7 +217,7 @@ def replace_once(text, old, new, count=1, where="script"):
 
 
 VARIANTS = {"": "normal", "-autotest": "autotest", "-safe": "safe"}
-BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget"), ("teamplay.j", "HeroAiMainDecisionRoutine")]   # (pmv/ file, insert before this function)
+BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget"), ("teamplay.j", "SpawnCreepWavesForClearedLanes")]   # (pmv/ file, insert before this function)
 
 
 def patch(script, names, build_label, variant):
@@ -271,7 +274,7 @@ EXPERIMENT_NOTES = """| id | change |
 | X7 | below 35% mana, no harass spells unless the target can be killed |
 | X8 | at most 3 heroes take the mid-game group-push lane; the others spread to other lanes |
 | X9 | no lane choice, teleport or approach into a group that outnumbers the hero (level/HP weighted) |
-| X10 | a support in the safe lane pulls the nearby neutral camp into its own creep wave (before 15:00) |"""
+| X10 | a support (not the top farmer) stacks the nearest own-jungle camp: hits it at :52-:53, walks out so the camp respawns at :00 |"""
 
 
 def git(*args):

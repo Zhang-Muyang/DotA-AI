@@ -23,7 +23,7 @@ return "X8 cap group push lane"
 elseif expId==9 then
 return "X9 avoid outnumbered fights"
 elseif expId==10 then
-return "X10 support pulls"
+return "X10 support stacks camps"
 endif
 return "?"
 endfunction

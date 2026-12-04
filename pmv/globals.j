@@ -40,13 +40,16 @@ real array AiLhExpire
 constant integer AiGroupPushCap=3
 constant real AiX9Radius=1500.
 group AiX9Group=CreateGroup()
-real AiPullClock=0.
-real array AiPullLastPass
-integer array AiPullStage
-unit array AiPullHero
-real array AiPullStageEnd
-real array AiPullCampX
-real array AiPullCampY
-real array AiPullLaneX
-real array AiPullLaneY
-integer array AiPullCount
+timer AiStackWatch=null
+real AiStackLastSpawn=-100.
+integer AiStackSpawnCount=0
+unit array AiStackHero
+integer array AiStackStage
+integer array AiStackCamp
+integer array AiStackBefore
+real array AiStackStageEnd
+real array AiStackDirX
+real array AiStackDirY
+real array AiStackCampX
+real array AiStackCampY
+boolean array AiStackAncient
