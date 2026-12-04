@@ -5,7 +5,7 @@ endif
 return 0
 endfunction
 function AiExpIsKnown takes integer expId returns boolean
-return expId==1 or expId==2 or expId==4 or expId==6 or expId==7
+return expId==1 or expId==2 or expId==4 or expId==6 or expId==7 or expId==8 or expId==9 or expId==10
 endfunction
 function AiExpName takes integer expId returns string
 if expId==1 then
@@ -18,6 +18,12 @@ elseif expId==6 then
 return "X6 timed last-hit"
 elseif expId==7 then
 return "X7 harass mana floor"
+elseif expId==8 then
+return "X8 cap group push lane"
+elseif expId==9 then
+return "X9 avoid outnumbered fights"
+elseif expId==10 then
+return "X10 support pulls"
 endif
 return "?"
 endfunction
@@ -45,6 +51,45 @@ function AiThreatWeight takes unit otherHero,unit selfHero returns real
 local real levelFactor=(GetHeroLevel(otherHero)+3.)/(GetHeroLevel(selfHero)+3.)
 local real lifeFactor=.5+.005*GetUnitLifePercent(otherHero)
 return RMinBJ(RMaxBJ(levelFactor*lifeFactor,.5),2.)
+endfunction
+function AiX8AllowGroup takes integer playerId,integer heroesInLane returns boolean
+if AiExpOn(8,playerId)and heroesInLane>=AiGroupPushCap then
+call AiExpHit(8,playerId)
+return false
+endif
+return true
+endfunction
+function AiX9SafeLane takes integer playerId,integer lane,boolean isScourge returns integer
+local integer best=lane
+local integer bestGap
+local integer i=0
+local integer gap
+local integer ownBase=112
+local integer enemyBase=134
+if not AiExpOn(9,playerId)or lane<0 or lane>2 then
+return lane
+endif
+if isScourge then
+set ownBase=118
+set enemyBase=128
+endif
+set bestGap=AiSelectionCountData[enemyBase+lane]-AiSelectionCountData[ownBase+lane]
+if bestGap<2 then
+return lane
+endif
+loop
+exitwhen i>2
+set gap=AiSelectionCountData[enemyBase+i]-AiSelectionCountData[ownBase+i]
+if gap<bestGap then
+set best=i
+set bestGap=gap
+endif
+set i=i+1
+endloop
+if best!=lane then
+call AiExpHit(9,playerId)
+endif
+return best
 endfunction
 function AiTelTime takes nothing returns string
 return " t="+I2S(R2I(ElapsedGameSeconds))
@@ -254,7 +299,7 @@ call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"|cffffcc00"+AiExpName(expId)+
 endif
 set expId=expId+1
 endloop
-call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
+call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|8|9|10|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
 endfunction
 function AiExpCommand takes nothing returns boolean
 local string text=StringCase(GetEventPlayerChatString(),false)
@@ -276,7 +321,7 @@ set firstId=S2I(target)
 set lastId=firstId
 endif
 if(mode!="on" and mode!="off")or(target!="all" and not AiExpIsKnown(firstId))then
-call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|all> <on|off> [s|c]")
+call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|8|9|10|all> <on|off> [s|c]")
 return false
 endif
 set expId=firstId
@@ -327,6 +372,7 @@ set AiExpEnabled[expId*2+1]=true
 set expId=expId+1
 endloop
 call ExecuteFunc("AiLhInit")
+call ExecuteFunc("AiPullInit")
 if FirstPlayingUser!=null then
 call AiExpRegisterCommands(FirstPlayingUser)
 endif

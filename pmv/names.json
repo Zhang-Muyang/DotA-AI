@@ -140,6 +140,7 @@
 "AttachManaFlareMissileEffect": "KPE",
 "AttachWardMarkForEnemy": "AGUO",
 "AttemptRecipeCombine": "Y9G",
+"AttemptTeleportOrBlinkToTarget": "FZ8",
 "AwardKillBountyByCreepType": "V39",
 "AwardSharedXpByAttackType": "SH9",
 "AwardTeamGoldByTier": "M68",
@@ -4024,6 +4025,7 @@
 "Team2LaneATowerTierDestroyed": "PL4",
 "Team2LaneBTowerTierDestroyed": "P14",
 "Team2LaneCTowerTierDestroyed": "P04",
+"Team2PrimaryLaneChoice": "G2",
 "Team2SecondaryLaneChoice": "G4",
 "Team2TowerPushGateFlag": "PW4",
 "TeamBaseReferenceStructure": "O_7",
@@ -4239,7 +4241,6 @@
 "AiUpdateHeroLaneAndTarget": "GDG",
 "AiUseItemOnNearestTree": "FAG",
 "AssignDefenseLaneAndAct": "CIF",
-"AttemptTeleportOrBlinkToTarget": "FZ8",
 "ComputeTowerDefenseRequirement": "D8G",
 "EnumExecuteHeroLaneCombat": "F3G",
 "GetSideBaseUnitN8": "JX",
@@ -4339,6 +4340,16 @@
 "victimNameText": "RG9",
 "victimOwner": "QL9",
 "victimSpreeTitle": "RD9"
+},
+"SelectLaneForScourgeHero": {
+"heroUnit": "it",
+"laneChoice": "j",
+"playerId": "O5"
+},
+"SelectLaneForSentinelHero": {
+"heroUnit": "it",
+"laneChoice": "j",
+"playerId": "O5"
 }
 }
 }

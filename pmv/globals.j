@@ -8,7 +8,7 @@ constant integer AiTelEventCap=1500
 constant real AiTelSnapshotInterval=30.
 constant real AiTelFlushInterval=60.
 constant real AiTelMaxGameSeconds=3600.
-constant integer AiExpMaxId=7
+constant integer AiExpMaxId=10
 constant real AiHarassManaFloor=35.
 boolean AiTelEnabled=false
 boolean AiTelGameOver=false
@@ -37,3 +37,16 @@ unit array AiLhTarget
 real array AiLhPrevHp
 real array AiLhDps
 real array AiLhExpire
+constant integer AiGroupPushCap=3
+constant real AiX9Radius=1500.
+group AiX9Group=CreateGroup()
+real AiPullClock=0.
+real array AiPullLastPass
+integer array AiPullStage
+unit array AiPullHero
+real array AiPullStageEnd
+real array AiPullCampX
+real array AiPullCampY
+real array AiPullLaneX
+real array AiPullLaneY
+integer array AiPullCount

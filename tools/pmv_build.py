@@ -42,12 +42,14 @@ MANUAL_NAMES = {
                   "RunAiMainPeriodicLoop": "L3F", "AiRunShoppingChecksForAllPlayers": "B4F",
                   "AiTryOrganizeGank": "PTG", "OnUnitDeathHandler": "R49",
                   "HandleTeamOneVictory": "T19", "HandleTeamTwoVictory": "T69", "main": "main",
-                  "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG"},
-    "globals": {"PlayerAssistCount": "IU", "WinningTeamId": "O44"},
+                  "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG",
+                  "AttemptTeleportOrBlinkToTarget": "FZ8"},
+    "globals": {"PlayerAssistCount": "IU", "WinningTeamId": "O44", "Team2PrimaryLaneChoice": "G2"},
 }
 EDITED_FUNCTIONS = ["HeroAiMainDecisionRoutine", "EnumRunHeroAiThread", "AiEngageTargetWithAllies",
                     "AiLastHitOrDenyLowHealthTarget", "AiHarassCastByHeroType", "OnUnitDeathHandler",
-                    "HandleTeamOneVictory", "HandleTeamTwoVictory", "EvaluateHeroSurroundingThreat"]
+                    "HandleTeamOneVictory", "HandleTeamTwoVictory", "EvaluateHeroSurroundingThreat",
+                    "SelectLaneForScourgeHero", "SelectLaneForSentinelHero"]
 TRACED = [  # (wrapper, wrapped function, enter/finish counter slot)
     ("AiTelTracedMainLoop", "RunAiMainPeriodicLoop", 16), ("AiTelTracedShopping", "AiRunShoppingChecksForAllPlayers", 32),
     ("AiTelTracedGank", "AiTryOrganizeGank", 48), ("AiTelTracedHeroTick", "TickHeroAiAndVisibility", 64)]
@@ -148,6 +150,28 @@ EDITS = [
      "if x4Weighted!=alliedHeroCount or R2I(x4Threat+.5)!=x4Enemies then\ncall AiExpHit(4,playerId)\nendif\n"
      "set alliedHeroCount=x4Weighted\nset threatScore=threatScore+x4Enemies-R2I(x4Threat+.5)\nendif\n"
      "if(enemyInRangeFlag)then\nset threatScore=threatScore-1\n"),
+    # X8: at most AiGroupPushCap heroes take the team's mid-game "primary lane"; the rest use the lane balancing rules.
+    # (PMV's Sentinel version tests Team1PrimaryLaneChoice but assigns Team2PrimaryLaneChoice; the anchor follows PMV.)
+    ("SelectLaneForScourgeHero", "elseif(Team1PrimaryLaneChoice>=0)then\nset laneChoice=Team1PrimaryLaneChoice\n",
+     "elseif(Team1PrimaryLaneChoice>=0)and AiX8AllowGroup(playerId,AiSelectionCountData['p'+6+Team1PrimaryLaneChoice])then\n"
+     "set laneChoice=Team1PrimaryLaneChoice\n"),
+    ("SelectLaneForSentinelHero", "elseif(Team1PrimaryLaneChoice>=0)then\nset laneChoice=Team2PrimaryLaneChoice\n",
+     "elseif(Team1PrimaryLaneChoice>=0)and AiX8AllowGroup(playerId,AiSelectionCountData['p'+Team2PrimaryLaneChoice])then\n"
+     "set laneChoice=Team2PrimaryLaneChoice\n"),
+    # X9: do not walk or teleport alone into a stronger group
+    ("SelectLaneForScourgeHero", "return laneChoice\n", "set laneChoice=AiX9SafeLane(playerId,laneChoice,true)\nreturn laneChoice\n"),
+    ("SelectLaneForSentinelHero", "return laneChoice\n", "set laneChoice=AiX9SafeLane(playerId,laneChoice,false)\nreturn laneChoice\n"),
+    ("HeroAiMainDecisionRoutine", "AttemptTeleportOrBlinkToTarget(heroUnit,", "AiX9Teleport(heroUnit,", 45),
+    ("EvaluateHeroSurroundingThreat", "local integer x4Weighted\n", "local integer x4Weighted\nlocal integer x9Far=0\nlocal real x9FarW=0.\n"),
+    ("EvaluateHeroSurroundingThreat",
+     "if((not IsUnitInRange(heroUnit,enumUnit,600.))or(UnitHasAnyPursuitBuff(enumUnit)))and(PlayerLaneRole[32+GetPlayerId(GetOwningPlayer(enumUnit))]==0)then\n",
+     "if((not IsUnitInRange(heroUnit,enumUnit,600.))or(UnitHasAnyPursuitBuff(enumUnit)))and(PlayerLaneRole[32+GetPlayerId(GetOwningPlayer(enumUnit))]==0)then\n"
+     "if IsUnitInRange(heroUnit,enumUnit,1400.)and IsUnitVisible(enumUnit,owningPlayer)then\n"
+     "set x9Far=x9Far+1\nset x9FarW=x9FarW+AiThreatWeight(enumUnit,heroUnit)\nendif\n"),
+    ("EvaluateHeroSurroundingThreat", "if(enemyInRangeFlag)then\nset threatScore=threatScore-1\n",
+     "if AiExpOn(9,playerId)and x9Far>0 and x4Enemies+x9Far>=3 and alliedHeroCount+1<x4Enemies+x9Far then\n"
+     "set threatScore=threatScore-R2I(x9FarW+.5)\ncall AiExpHit(9,playerId)\nendif\n"
+     "if(enemyInRangeFlag)then\nset threatScore=threatScore-1\n"),
     # X7: harass mana floor
     ("AiHarassCastByHeroType", 'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n',
      'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n'
@@ -190,7 +214,7 @@ def replace_once(text, old, new, count=1, where="script"):
 
 
 VARIANTS = {"": "normal", "-autotest": "autotest", "-safe": "safe"}
-BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget")]   # (pmv/ file, insert before this function)
+BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget"), ("teamplay.j", "HeroAiMainDecisionRoutine")]   # (pmv/ file, insert before this function)
 
 
 def patch(script, names, build_label, variant):
@@ -244,7 +268,10 @@ EXPERIMENT_NOTES = """| id | change |
 | X2 | a low-HP retreat is not overridden later in the same AI tick |
 | X4 | nearby heroes are weighted by level and HP in the retreat threat count |
 | X6 | timed last-hit/deny: learned damage per creep type, attack timed with lead time and incoming damage |
-| X7 | below 35% mana, no harass spells unless the target can be killed |"""
+| X7 | below 35% mana, no harass spells unless the target can be killed |
+| X8 | at most 3 heroes take the mid-game group-push lane; the others spread to other lanes |
+| X9 | no lane choice, teleport or approach into a group that outnumbers the hero (level/HP weighted) |
+| X10 | a support in the safe lane pulls the nearby neutral camp into its own creep wave (before 15:00) |"""
 
 
 def git(*args):

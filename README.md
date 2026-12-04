@@ -128,7 +128,7 @@ python3 tools/autotest_report.py report                                  # re-pr
 | command | effect |
 |---|---|
 | `-aix` | show each experiment's state and trigger count for both sides |
-| `-aix <1\|2\|4\|6\|7\|all> <on\|off> [s\|c]` | switch an experiment on or off, for both sides or only Sentinel (`s`) or Scourge (`c`) |
+| `-aix <1\|2\|4\|6\|7\|8\|9\|10\|all> <on\|off> [s\|c]` | switch an experiment on or off, for both sides or only Sentinel (`s`) or Scourge (`c`) |
 | `-ailog` | start telemetry in a normal game, or save it immediately if it is already running |
 
 ### Current AI experiments
@@ -140,6 +140,9 @@ All experiments are on for both sides in the normal map.
 | X1 | When allies join an attack on one target, only one of them uses a stun/disable, and nobody does while the target is already stunned. The others attack. |
 | X2 | A low-HP retreat is no longer overridden by later decisions in the same AI tick (consumables are still used). |
 | X4 | In the retreat threat count, nearby heroes are weighted by level and HP (0.5–2) instead of counting one each (PMV maps only). |
+| X8 | In mid game at most 3 heroes take the team's group-push lane (default mid); the others use the lane balancing rules (PMV maps). |
+| X9 | A hero does not pick a lane, teleport, or keep walking toward a group of enemy heroes that outnumbers it (level/HP weighted; enemies up to 1400 away count when 3+ are visible) (PMV maps). |
+| X10 | Before 15:00, a support (lower last hits, level ≤ 11, another ally in the lane) pulls the neutral camp next to the safe lane into its own creep wave, timed from the last wave that passed (PMV maps). |
 | X6 | Timed last-hit/deny (PMV maps): each AI hero learns its real damage per creep type (after armor; crits and spells filtered out). Creeps within reach become candidates, and a 0.1 s timer attacks when the creep's predicted HP at impact (attack point + walk + projectile time, minus the damage it is currently taking) drops to the hero's damage. Off = the original fixed 150 HP rule. The trigger count is the number of last-hit/deny attacks on both sides. |
 | X7 | Below 35% mana, heroes stop casting harass spells unless the target can be killed. |
 
