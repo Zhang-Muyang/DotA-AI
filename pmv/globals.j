@@ -26,3 +26,14 @@ integer array AiTelLastState
 real array AiTelRetreatTime
 integer array AiTelStateTime
 trigger AiTelDeathTrigger=null
+constant real AiLhTickInterval=.1
+constant real AiLhAttackPoint=.35
+constant real AiLhProjectileSpeed=1000.
+hashtable AiLhTable=null
+trigger AiLhDamageTrigger=null
+integer AiLhGeneration=0
+real AiLhNextRefresh=0.
+unit array AiLhTarget
+real array AiLhPrevHp
+real array AiLhDps
+real array AiLhExpire

@@ -19,7 +19,7 @@ REPLAY_REL = os.path.join("replay", "LastReplay.w3g")
 
 TEAMS = {0: "Sentinel", 1: "Scourge"}
 EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 weighted threat count",
-               6: "X6 last-hit HP threshold", 7: "X7 harass mana floor"}
+               6: "X6 timed last-hit", 7: "X7 harass mana floor"}
 AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}
 STUCK_SNAPSHOTS = 4          # same spot for this many consecutive 30 s snapshots (= 90 s+)
 STUCK_RADIUS = 150
@@ -273,6 +273,11 @@ def report(run, prev=None):
         for team in (0, 1):
             out.append(f"| {TEAMS[team]} | " + " | ".join(f"{share[team].get(k, 0):.0%}" for k in states) + " |")
         out.append("")
+    learned = [(pid, q.get("ld")) for pid, q in sorted(run.details.items()) if isinstance(q.get("ld"), int) and q.get("ld") > 0]
+    if learned:
+        names = {pid: snaps[-1].get("n", "?") for pid, snaps in run.by_player.items()}
+        out += ["## Learned last-hit damage (X6)", "",
+                ", ".join(f"p{pid} {names.get(pid, '?')} {d}" for pid, d in learned), ""]
     if run.buildings:
         out += ["## Buildings and bosses", ""]
         for b in run.buildings:

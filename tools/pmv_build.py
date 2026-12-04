@@ -119,13 +119,22 @@ EDITS = [
     ("HeroAiMainDecisionRoutine", "if((not actionTaken)and(distanceToBase>6000.)and(not AiSlotBoolFlagG0[playerId]))then\n",
      "if retreatLock then\nset actionTaken=true\nendif\n"
      "if((not actionTaken)and(distanceToBase>6000.)and(not AiSlotBoolFlagG0[playerId]))then\n"),
-    # X6: last-hit / deny HP threshold follows the hero's damage (x6 counts attack decisions on both sides)
-    ("AiLastHitOrDenyLowHealthTarget", "local unit heroUnit=null\n", "local unit heroUnit=null\nlocal real lastHitHp=150.\n"),
+    # X6: timed last-hit/deny (pmv/lasthit.j): candidates within 2.5x the learned damage are handed to a 0.1 s
+    # timer that attacks when the creep's predicted HP at impact drops to the hero's damage; off = original rule
+    ("AiLastHitOrDenyLowHealthTarget", "local unit heroUnit=null\n", "local unit heroUnit=null\nlocal real lastHitPct=25.\n"),
     ("AiLastHitOrDenyLowHealthTarget", "set heroUnit=GetEnumUnit()\n",
-     "set heroUnit=GetEnumUnit()\nif AiExpOn(6,playerId)then\nset lastHitHp=AiEstimateLastHitHp(heroUnit)\nendif\n"),
-    ("AiLastHitOrDenyLowHealthTarget", "GetUnitState(enumUnit,UNIT_STATE_LIFE)<150.", "GetUnitState(enumUnit,UNIT_STATE_LIFE)<lastHitHp", 2),
+     "set heroUnit=GetEnumUnit()\nif AiExpOn(6,playerId)then\nset lastHitPct=50.\nendif\n"),
+    ("AiLastHitOrDenyLowHealthTarget", "GetUnitState(enumUnit,UNIT_STATE_LIFE)<150.",
+     "GetUnitState(enumUnit,UNIT_STATE_LIFE)<AiLhWindow(heroUnit,enumUnit,playerId)", 2),
+    ("AiLastHitOrDenyLowHealthTarget", "GetUnitLifePercent(enumUnit)<25.", "GetUnitLifePercent(enumUnit)<lastHitPct", 2),
     ("AiLastHitOrDenyLowHealthTarget", "set enumUnit=null\nif((lastHitTarget!=null)and(",
-     "set enumUnit=null\nif lastHitTarget!=null or denyTarget!=null then\ncall AiExpHit(6,playerId)\nendif\nif((lastHitTarget!=null)and("),
+     "set enumUnit=null\nif AiExpOn(6,playerId)then\n"
+     "if lastHitTarget!=null and not IsUnitType(lastHitTarget,UNIT_TYPE_STRUCTURE)and(GetHeroLevel(heroUnit)<=20 or GetUnitAbilityLevel(heroUnit,'A0S0')>0)then\n"
+     "call AiLhArm(playerId,lastHitTarget)\nset lastHitTarget=null\nset denyTarget=null\n"
+     "elseif(lastHitTarget==null or IsUnitType(lastHitTarget,UNIT_TYPE_STRUCTURE)==false)and denyTarget!=null then\n"
+     "set lastHitTarget=null\ncall AiLhArm(playerId,denyTarget)\nset denyTarget=null\nendif\n"
+     "elseif lastHitTarget!=null or denyTarget!=null then\ncall AiExpHit(6,playerId)\nendif\n"
+     "if((lastHitTarget!=null)and("),
     # X4: nearby heroes count by level and HP instead of one each (same-level, full-HP heroes still count 1)
     ("EvaluateHeroSurroundingThreat", "local boolean isTauntHero=false\n",
      "local boolean isTauntHero=false\nlocal real x4Threat=0.\nlocal real x4Ally=0.\nlocal integer x4Enemies=0\nlocal integer x4Weighted\n"),
@@ -181,6 +190,7 @@ def replace_once(text, old, new, count=1, where="script"):
 
 
 VARIANTS = {"": "normal", "-autotest": "autotest", "-safe": "safe"}
+BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget")]   # (pmv/ file, insert before this function)
 
 
 def patch(script, names, build_label, variant):
@@ -193,6 +203,9 @@ def patch(script, names, build_label, variant):
         globals_block = replace_once(globals_block, "constant boolean AutoTestAllOff=false", "constant boolean AutoTestAllOff=true")
     text = replace_once(text, "\nendglobals\n", "\n" + tr(globals_block) + "endglobals\n")
     text = text.replace("\nendglobals\n", "\nendglobals\n" + tr(open(os.path.join(PMV_DIR, "core.j")).read()), 1)
+    for block, before in BLOCKS:
+        start, _ = func_span(text, tr.functions[before])
+        text = text[:start] + tr(open(os.path.join(PMV_DIR, block)).read()) + text[start:]
     for item in EDITS:
         function, old, new = item[:3]
         s, e = func_span(text, tr.functions[function])
@@ -230,7 +243,7 @@ EXPERIMENT_NOTES = """| id | change |
 | X1 | allies joining an attack do not stack stuns/disables on one target |
 | X2 | a low-HP retreat is not overridden later in the same AI tick |
 | X4 | nearby heroes are weighted by level and HP in the retreat threat count |
-| X6 | last-hit/deny HP threshold follows the hero's damage |
+| X6 | timed last-hit/deny: learned damage per creep type, attack timed with lead time and incoming damage |
 | X7 | below 35% mana, no harass spells unless the target can be killed |"""
 
 

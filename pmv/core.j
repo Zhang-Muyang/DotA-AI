@@ -15,7 +15,7 @@ return "X2 keep low-HP retreat"
 elseif expId==4 then
 return "X4 weighted threat count"
 elseif expId==6 then
-return "X6 last-hit HP threshold"
+return "X6 timed last-hit"
 elseif expId==7 then
 return "X7 harass mana floor"
 endif
@@ -110,6 +110,9 @@ exitwhen i>5
 set line=line+I2S(GetItemTypeId(UnitItemInSlot(heroUnit,i)))+","
 set i=i+1
 endloop
+if AiLhTable!=null then
+set line=line+" ld="+I2S(R2I(LoadReal(AiLhTable,playerId,0)))
+endif
 call AiTelAdd(line)
 endif
 set heroUnit=null
@@ -323,6 +326,7 @@ set AiExpEnabled[expId*2]=true
 set AiExpEnabled[expId*2+1]=true
 set expId=expId+1
 endloop
+call ExecuteFunc("AiLhInit")
 if FirstPlayingUser!=null then
 call AiExpRegisterCommands(FirstPlayingUser)
 endif

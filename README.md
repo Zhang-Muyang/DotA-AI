@@ -140,7 +140,7 @@ All experiments are on for both sides in the normal map.
 | X1 | When allies join an attack on one target, only one of them uses a stun/disable, and nobody does while the target is already stunned. The others attack. |
 | X2 | A low-HP retreat is no longer overridden by later decisions in the same AI tick (consumables are still used). |
 | X4 | In the retreat threat count, nearby heroes are weighted by level and HP (0.5–2) instead of counting one each (PMV maps only). |
-| X6 | The last-hit/deny HP threshold follows the hero's estimated attack damage instead of a fixed 150 HP. The trigger count is the number of last-hit/deny attack decisions on both sides. |
+| X6 | Timed last-hit/deny (PMV maps): each AI hero learns its real damage per creep type (after armor; crits and spells filtered out). Creeps within reach become candidates, and a 0.1 s timer attacks when the creep's predicted HP at impact (attack point + walk + projectile time, minus the damage it is currently taking) drops to the hero's damage. Off = the original fixed 150 HP rule. The trigger count is the number of last-hit/deny attacks on both sides. |
 | X7 | Below 35% mana, heroes stop casting harass spells unless the target can be killed. |
 
 ---
