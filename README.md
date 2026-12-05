@@ -92,7 +92,9 @@ Without gh: `python3 tools/pmv_build.py --label r3 --upload -m "what to test"` f
 
 The PMV script is obfuscated. The changes are written with this repository's readable names (`pmv/core.j`, `pmv/globals.j`, and the edit list in `tools/pmv_build.py`) and translated with `pmv/names.json`. `tools/pmv_build.py --remap <readable war3map.j>` regenerates that file with `tools/jassmap.py`. The build fails if pjass reports any error the base script does not already have.
 
-**Script size.** Builds r6 and r7 do not start on 1.26: the lobby shows no player slots and Start returns to the lobby. r3 works. A 4 MiB (4,194,304-byte) script limit was suspected, but r7's script (4,061,150 bytes) is smaller than r3's and still fails, so the cause is under investigation. The build still keeps the script small as a precaution. The base script is 4,164,351 bytes; the build makes room before it checks the size:
+**Shadowed globals.** Warcraft III 1.26 rejects the whole script when a local shadows a global of another type and that global is used further down. The lobby then shows no player slots and Start returns to the lobby. This is why r6 and r7 failed: a new `local boolean ok` shadowed PMV's global `unit ok`, which `main` assigns later. The bisect maps found it (only the maps containing that function failed). The build refuses any local or parameter that shadows a global when the base script has no such shadow (Python check plus `pjass +shadow`).
+
+**Script size.** A 4 MiB (4,194,304-byte) script limit was suspected at first and is unconfirmed. The build keeps the script small as a precaution. The base script is 4,164,351 bytes; the build makes room before it checks the size:
 - it drops the debug-log calls (their text only shows in `-dbgmode`);
 - it drops functions nothing references (by name, `function X`, or `ExecuteFunc("X")`). The build stops if it finds a computed `ExecuteFunc` name it has not been checked against;
 - it gives every identifier the patch adds a short unused name.

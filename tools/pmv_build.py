@@ -249,6 +249,9 @@ def patch(script, names, build_label, variant):
     text = text[:e - len("endfunction\n")] + "call AiExpInit()\n" + text[e - len("endfunction\n"):]
     text = drop_dead_functions(drop_debug_logs(text, tr))
     text, _ = shrink_names(text, script.decode("latin-1").replace("\r", "\n"))
+    new_shadows = shadowed_globals(text) - shadowed_globals(script.decode("latin-1").replace("\r", "\n"))
+    if new_shadows:
+        raise ValueError(f"locals/parameters shadow globals (1.26 rejects the script): {sorted(new_shadows)}")
     data = text.replace("\n", "\r").encode("latin-1")
     if len(data) > MAX_SCRIPT_BYTES - SCRIPT_MARGIN:
         raise ValueError(f"war3map.j is {len(data):,} bytes; Warcraft III 1.26 refuses scripts over {MAX_SCRIPT_BYTES:,} "
@@ -256,8 +259,8 @@ def patch(script, names, build_label, variant):
     return data
 
 
-# Suspected (not confirmed) script size limit. r3 (4,179,874 bytes) started; r6 (4,207,472) did not, but r7
-# (4,061,150) did not start either, so size is not the whole story. The gate stays as a precaution.
+# Precautionary script size gate. A 4 MiB limit was suspected for r6/r7 but the real cause was a shadowed global
+# (see shadowed_globals); r3 at 4,179,874 bytes is the largest script known to start.
 MAX_SCRIPT_BYTES = 4 * 1024 * 1024
 SCRIPT_MARGIN = 4096
 NAME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -337,6 +340,22 @@ def drop_dead_functions(text):
         text = block.sub(lambda m: "" if m.group(1) in dead else m.group(0), text)
 
 
+# Warcraft III 1.26 does not compile a script in which a local shadows a global of another type and the global
+# is used further down (r6/r7: `local boolean ok` vs PMV's global `unit ok`, assigned later in main). The whole
+# script is then rejected: the lobby shows no player slots and Start returns to the lobby. The base map has a
+# few such shadows that happen to be harmless, so the build only refuses new ones.
+def shadowed_globals(text):
+    block = re.search(r"^globals\n(.*?)^endglobals", text, re.S | re.M).group(1)
+    global_names = set(re.findall(r"^(?:constant\s+)?\w+\s+(?:array\s+)?(\w+)", block, re.M))
+    found = set()
+    for m in re.finditer(r"^function (\w+) takes (.*?) returns \w+\n(.*?)^endfunction", text, re.S | re.M):
+        names = re.findall(r"^local \w+ (?:array )?(\w+)", m.group(3), re.M)
+        if m.group(2) != "nothing":
+            names += [p.split()[1] for p in m.group(2).split(",")]
+        found |= {(m.group(1), n) for n in names if n in global_names}
+    return found
+
+
 def pjass_errors(script):
     """pjass error messages without line numbers, or None when pjass is not available."""
     pjass = os.path.join(JASS_DIR, "pjass", "pjass")
@@ -344,7 +363,7 @@ def pjass_errors(script):
         return None
     tmp = os.path.join(OUT_DIR, ".check.j")
     open(tmp, "wb").write(script)
-    out = subprocess.run([pjass, os.path.join(JASS_DIR, "common.j"), os.path.join(JASS_DIR, "Blizzard.j"), tmp],
+    out = subprocess.run([pjass, "+shadow", os.path.join(JASS_DIR, "common.j"), os.path.join(JASS_DIR, "Blizzard.j"), tmp],
                          capture_output=True, text=True).stdout
     os.remove(tmp)
     return sorted(re.sub(r"^.*?:\d+: ", "", l) for l in out.splitlines() if re.match(r".*\.j:\d+: ", l))

@@ -51,9 +51,9 @@ call AiAssignHeroLanePush(TrackedSideUnit[playerId],AiPlanLaneTarget(side,lane))
 endfunction
 function AiPlanMovable takes integer playerId returns boolean
 local unit u=TrackedSideUnit[playerId]
-local boolean ok=AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and AiExpOn(8,playerId)and(PlayerLaneRole[playerId]==1 or PlayerLaneRole[playerId]==9)and AiPrimaryTargetUnit[playerId]==null and GetUnitLifePercent(u)>50. and u!=AiStackHero[0]and u!=AiStackHero[1]and not AiDefHeld[playerId]
+local boolean movable=AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and AiExpOn(8,playerId)and(PlayerLaneRole[playerId]==1 or PlayerLaneRole[playerId]==9)and AiPrimaryTargetUnit[playerId]==null and GetUnitLifePercent(u)>50. and u!=AiStackHero[0]and u!=AiStackHero[1]and not AiDefHeld[playerId]
 set u=null
-return ok
+return movable
 endfunction
 function AiPlanGather takes integer side returns nothing
 local integer lane=AiPlanGroupLane(side)
