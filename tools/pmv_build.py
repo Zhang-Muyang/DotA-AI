@@ -150,17 +150,14 @@ EDITS = [
      "if x4Weighted!=alliedHeroCount or R2I(x4Threat+.5)!=x4Enemies then\ncall AiExpHit(4,playerId)\nendif\n"
      "set alliedHeroCount=x4Weighted\nset threatScore=threatScore+x4Enemies-R2I(x4Threat+.5)\nendif\n"
      "if(enemyInRangeFlag)then\nset threatScore=threatScore-1\n"),
-    # X8: at most AiGroupPushCap heroes take the team's mid-game "primary lane"; the rest use the lane balancing rules.
+    # X8: team plan. Heroes past the grouping level only join the group-push lane while AiPlanAllowGroup says so
+    # (pmv/strategy_*.j decides farm vs group from alive heroes, levels and game time).
     # (PMV's Sentinel version tests Team1PrimaryLaneChoice but assigns Team2PrimaryLaneChoice; the anchor follows PMV.)
     ("SelectLaneForScourgeHero", "elseif(Team1PrimaryLaneChoice>=0)then\nset laneChoice=Team1PrimaryLaneChoice\n",
-     "elseif(Team1PrimaryLaneChoice>=0)and AiX8AllowGroup(playerId,AiSelectionCountData['p'+6+Team1PrimaryLaneChoice])then\n"
-     "set laneChoice=Team1PrimaryLaneChoice\n"),
+     "elseif(Team1PrimaryLaneChoice>=0)and AiPlanAllowGroup(playerId)then\nset laneChoice=Team1PrimaryLaneChoice\n"),
     ("SelectLaneForSentinelHero", "elseif(Team1PrimaryLaneChoice>=0)then\nset laneChoice=Team2PrimaryLaneChoice\n",
-     "elseif(Team1PrimaryLaneChoice>=0)and AiX8AllowGroup(playerId,AiSelectionCountData['p'+Team2PrimaryLaneChoice])then\n"
-     "set laneChoice=Team2PrimaryLaneChoice\n"),
-    # X9: do not walk or teleport alone into a stronger group
-    ("SelectLaneForScourgeHero", "return laneChoice\n", "set laneChoice=AiX9SafeLane(playerId,laneChoice,true)\nreturn laneChoice\n"),
-    ("SelectLaneForSentinelHero", "return laneChoice\n", "set laneChoice=AiX9SafeLane(playerId,laneChoice,false)\nreturn laneChoice\n"),
+     "elseif(Team1PrimaryLaneChoice>=0)and AiPlanAllowGroup(playerId)then\nset laneChoice=Team2PrimaryLaneChoice\n"),
+    # X9: do not teleport or walk alone into a stronger group (regrouping itself is in pmv/strategy_b.j)
     ("HeroAiMainDecisionRoutine", "AttemptTeleportOrBlinkToTarget(heroUnit,", "AiX9Teleport(heroUnit,", 45),
     ("EvaluateHeroSurroundingThreat", "local integer x4Weighted\n", "local integer x4Weighted\nlocal integer x9Far=0\nlocal real x9FarW=0.\n"),
     ("EvaluateHeroSurroundingThreat",
@@ -217,7 +214,8 @@ def replace_once(text, old, new, count=1, where="script"):
 
 
 VARIANTS = {"": "normal", "-autotest": "autotest", "-safe": "safe"}
-BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget"), ("teamplay.j", "SpawnCreepWavesForClearedLanes")]   # (pmv/ file, insert before this function)
+BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget"), ("teamplay.j", "SpawnCreepWavesForClearedLanes"),
+          ("strategy_a.j", "SelectLaneForScourgeHero"), ("strategy_b.j", "RunAiMainPeriodicLoop")]   # (pmv/ file, insert before this function)
 
 
 def patch(script, names, build_label, variant):
@@ -272,8 +270,8 @@ EXPERIMENT_NOTES = """| id | change |
 | X4 | nearby heroes are weighted by level and HP in the retreat threat count |
 | X6 | timed last-hit/deny: learned damage per creep type, attack timed with lead time and incoming damage |
 | X7 | below 35% mana, no harass spells unless the target can be killed |
-| X8 | at most 3 heroes take the mid-game group-push lane; the others spread to other lanes |
-| X9 | no lane choice, teleport or approach into a group that outnumbers the hero (level/HP weighted) |
+| X8 | team plan: farm in lanes by default; group to push when the team has a numbers or level advantage (or late game), spread again when it is gone |
+| X9 | a grouped enemy push (3+ heroes) near our towers: gather at the next tower back, engage together once gathered or at the tower; no lone teleports into a stronger group |
 | X10 | a support (not the top farmer) stacks the nearest own-jungle camp: hits it at :52-:53, walks out so the camp respawns at :00 |"""
 
 

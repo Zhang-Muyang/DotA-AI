@@ -37,7 +37,6 @@ unit array AiLhTarget
 real array AiLhPrevHp
 real array AiLhDps
 real array AiLhExpire
-constant integer AiGroupPushCap=3
 constant real AiX9Radius=1500.
 group AiX9Group=CreateGroup()
 timer AiStackWatch=null
@@ -53,3 +52,18 @@ real array AiStackDirY
 real array AiStackCampX
 real array AiStackCampY
 boolean array AiStackAncient
+integer array AiPlanMode
+integer array AiPlanReason
+real array AiPlanSince
+integer array AiPlanEnemyAvgLevel
+integer AiPlanCounter=0
+boolean AiPlanReady=false
+unit array AiTower
+integer array AiTowerCount
+boolean array AiDefActive
+real array AiDefSeen
+real array AiDefX
+real array AiDefY
+real array AiDefEnemyPower
+boolean array AiDefHeld
+real array AiDefTpNext

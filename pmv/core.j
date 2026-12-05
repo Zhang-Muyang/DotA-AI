@@ -19,9 +19,9 @@ return "X6 timed last-hit"
 elseif expId==7 then
 return "X7 harass mana floor"
 elseif expId==8 then
-return "X8 cap group push lane"
+return "X8 team plan: farm or group"
 elseif expId==9 then
-return "X9 avoid outnumbered fights"
+return "X9 regroup before defending"
 elseif expId==10 then
 return "X10 support stacks camps"
 endif
@@ -51,45 +51,6 @@ function AiThreatWeight takes unit otherHero,unit selfHero returns real
 local real levelFactor=(GetHeroLevel(otherHero)+3.)/(GetHeroLevel(selfHero)+3.)
 local real lifeFactor=.5+.005*GetUnitLifePercent(otherHero)
 return RMinBJ(RMaxBJ(levelFactor*lifeFactor,.5),2.)
-endfunction
-function AiX8AllowGroup takes integer playerId,integer heroesInLane returns boolean
-if AiExpOn(8,playerId)and heroesInLane>=AiGroupPushCap then
-call AiExpHit(8,playerId)
-return false
-endif
-return true
-endfunction
-function AiX9SafeLane takes integer playerId,integer lane,boolean isScourge returns integer
-local integer best=lane
-local integer bestGap
-local integer i=0
-local integer gap
-local integer ownBase=112
-local integer enemyBase=134
-if not AiExpOn(9,playerId)or lane<0 or lane>2 then
-return lane
-endif
-if isScourge then
-set ownBase=118
-set enemyBase=128
-endif
-set bestGap=AiSelectionCountData[enemyBase+lane]-AiSelectionCountData[ownBase+lane]
-if bestGap<2 then
-return lane
-endif
-loop
-exitwhen i>2
-set gap=AiSelectionCountData[enemyBase+i]-AiSelectionCountData[ownBase+i]
-if gap<bestGap then
-set best=i
-set bestGap=gap
-endif
-set i=i+1
-endloop
-if best!=lane then
-call AiExpHit(9,playerId)
-endif
-return best
 endfunction
 function AiTelTime takes nothing returns string
 return " t="+I2S(R2I(ElapsedGameSeconds))
@@ -373,6 +334,7 @@ set expId=expId+1
 endloop
 call ExecuteFunc("AiLhInit")
 call ExecuteFunc("AiPullInit")
+call ExecuteFunc("AiPlanInit")
 if FirstPlayingUser!=null then
 call AiExpRegisterCommands(FirstPlayingUser)
 endif

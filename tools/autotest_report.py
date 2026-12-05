@@ -19,8 +19,8 @@ REPLAY_REL = os.path.join("replay", "LastReplay.w3g")
 
 TEAMS = {0: "Sentinel", 1: "Scourge"}
 EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 weighted threat count",
-               6: "X6 timed last-hit", 7: "X7 harass mana floor", 8: "X8 cap group push lane",
-               9: "X9 avoid outnumbered fights", 10: "X10 support stacks camps"}
+               6: "X6 timed last-hit", 7: "X7 harass mana floor", 8: "X8 team plan: farm or group",
+               9: "X9 regroup before defending", 10: "X10 support stacks camps"}
 AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}
 STUCK_SNAPSHOTS = 4          # same spot for this many consecutive 30 s snapshots (= 90 s+)
 STUCK_RADIUS = 150
@@ -78,6 +78,8 @@ class Run:
         self.details = {r["p"]: r for r in self.records if r["kind"] == "Q"}      # last one per player
         self.buildings = [r for r in self.records if r["kind"] == "B"]
         self.pulls = [r for r in self.records if r["kind"] == "P"]
+        self.plans = [r for r in self.records if r["kind"] == "M"]
+        self.defenses = [r for r in self.records if r["kind"] == "R"]
         self.by_player = defaultdict(list)
         for s in self.snaps:
             self.by_player[s["p"]].append(s)
@@ -280,6 +282,26 @@ def report(run, prev=None):
         names = {pid: snaps[-1].get("n", "?") for pid, snaps in run.by_player.items()}
         out += ["## Learned last-hit damage (X6)", "",
                 ", ".join(f"p{pid} {names.get(pid, '?')} {d}" for pid, d in learned), ""]
+    if run.plans or run.defenses:
+        why = {1: "level lead", 2: "numbers lead", 3: "late game"}
+        out += ["## Team plan (X8) and regrouping (X9)", ""]
+        for team in (0, 1):
+            plans = [p for p in run.plans if p.get("s") == team]
+            grouped, since = 0, None
+            for p in plans:
+                if p.get("m") == 1 and since is None:
+                    since = p["t"]
+                elif p.get("m") == 0 and since is not None:
+                    grouped, since = grouped + p["t"] - since, None
+            if since is not None:
+                grouped += run.duration - since
+            starts = [why.get(p.get("why"), "?") for p in plans if p.get("m") == 1]
+            defs = [d for d in run.defenses if d.get("s") == team]
+            out.append(f"- {TEAMS[team]}: grouped {len(starts)}x for {grouped // 60}:{grouped % 60:02d} total"
+                       + (f" ({', '.join(f'{k} {v}' for k, v in sorted(Counter(starts).items()))})" if starts else "")
+                       + f"; enemy group pushes {sum(1 for d in defs if d.get('r') == 'start')}, heroes held to regroup "
+                       f"{sum(1 for d in defs if d.get('r') == 'hold')}")
+        out.append("")
     if run.pulls:
         out += ["## Camp stacking (X10: go = started, stacked / nostack = camp count after the respawn, abort / empty = gave up)", ""]
         for team in (0, 1):
