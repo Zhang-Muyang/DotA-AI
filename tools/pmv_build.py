@@ -256,9 +256,8 @@ def patch(script, names, build_label, variant):
     return data
 
 
-# Warcraft III 1.26 rejects a war3map.j larger than 4 MiB: the lobby shows no player slots and Start returns
-# to the lobby. (PMV 1.42 is 4,164,351 bytes; every test map at or below 4,185,515 started, every one above
-# 4,194,304 did not; the src/ script of this repository is 6.36 MB.) Keep a margin below it.
+# Suspected (not confirmed) script size limit. r3 (4,179,874 bytes) started; r6 (4,207,472) did not, but r7
+# (4,061,150) did not start either, so size is not the whole story. The gate stays as a precaution.
 MAX_SCRIPT_BYTES = 4 * 1024 * 1024
 SCRIPT_MARGIN = 4096
 NAME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
