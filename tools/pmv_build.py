@@ -23,7 +23,7 @@ The edits below and pmv/*.j are written with the readable names of this reposito
 translated to the PMV script's obfuscated names with pmv/names.json: global and function names map
 directly; locals of each edited function were aligned token-by-token with the readable version.
 """
-import argparse, datetime, json, os, re, subprocess, sys
+import argparse, collections, datetime, json, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -42,7 +42,7 @@ MANUAL_NAMES = {
                   "RunAiMainPeriodicLoop": "L3F", "AiRunShoppingChecksForAllPlayers": "B4F",
                   "AiTryOrganizeGank": "PTG", "OnUnitDeathHandler": "R49",
                   "HandleTeamOneVictory": "T19", "HandleTeamTwoVictory": "T69", "main": "main",
-                  "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG",
+                  "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG", "LogDebugMessageToChannel": "XM7",
                   "AttemptTeleportOrBlinkToTarget": "FZ8", "SpawnCreepWavesForClearedLanes": "ZE9"},
     "globals": {"PlayerAssistCount": "IU", "WinningTeamId": "O44", "Team2PrimaryLaneChoice": "G2"},
 }
@@ -247,7 +247,95 @@ def patch(script, names, build_label, variant):
     text = text[:e] + tr(HERO_TRACED) + text[e:]
     s, e = func_span(text, "main")
     text = text[:e - len("endfunction\n")] + "call AiExpInit()\n" + text[e - len("endfunction\n"):]
-    return text.replace("\n", "\r").encode("latin-1")
+    text = drop_dead_functions(drop_debug_logs(text, tr))
+    text, _ = shrink_names(text, script.decode("latin-1").replace("\r", "\n"))
+    data = text.replace("\n", "\r").encode("latin-1")
+    if len(data) > MAX_SCRIPT_BYTES - SCRIPT_MARGIN:
+        raise ValueError(f"war3map.j is {len(data):,} bytes; Warcraft III 1.26 refuses scripts over {MAX_SCRIPT_BYTES:,} "
+                         f"(build limit {MAX_SCRIPT_BYTES - SCRIPT_MARGIN:,} with margin)")
+    return data
+
+
+# Warcraft III 1.26 rejects a war3map.j larger than 4 MiB: the lobby shows no player slots and Start returns
+# to the lobby. (PMV 1.42 is 4,164,351 bytes; every test map at or below 4,185,515 started, every one above
+# 4,194,304 did not; the src/ script of this repository is 6.36 MB.) Keep a margin below it.
+MAX_SCRIPT_BYTES = 4 * 1024 * 1024
+SCRIPT_MARGIN = 4096
+NAME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+TOKEN_ALL = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"|[A-Za-z_]\w*|\s+|.", re.S)
+
+
+def shrink_names(text, base_text):
+    """Give every identifier the patch introduced (not present in the base script) a short unused name.
+
+    The base script's own names are untouched; string literals are renamed only when the whole literal is
+    one of the new function names (ExecuteFunc("Name"))."""
+    import jassmap
+    reserved = jassmap.KEYWORDS | jassmap.builtin_names(JASS_DIR)
+    base_names = set(re.findall(r"[A-Za-z_]\w*", base_text))
+    new_functions = set(re.findall(r"^function (\w+) takes", text, re.M)) - base_names
+    mapping, counter = {}, [0]
+
+    def fresh():
+        while True:
+            n, name = counter[0], ""
+            counter[0] += 1
+            name = "z" + NAME_CHARS[n % 52]
+            n //= 52
+            while n:
+                name += NAME_CHARS[n % 52]
+                n //= 52
+            if name not in base_names and name not in reserved:
+                return name
+
+    out = []
+    for tok in TOKEN_ALL.findall(text):
+        if re.match(r"[A-Za-z_]\w*$", tok) and tok not in base_names and tok not in reserved:
+            if tok not in mapping:
+                mapping[tok] = fresh()
+            tok = mapping[tok]
+        elif tok.startswith('"') and tok[1:-1] in new_functions:
+            if tok[1:-1] not in mapping:
+                mapping[tok[1:-1]] = fresh()
+            tok = '"' + mapping[tok[1:-1]] + '"'
+        out.append(tok)
+    return "".join(out), mapping
+
+
+# Debug-log calls only show text in -dbgmode. Removing them frees ~10 KB of the 4 MiB budget. Calls whose
+# arguments run a function with side effects (Kz / AN7 refill a shared unit group) are kept.
+DEBUG_LOG_FUNCTIONS = ("LogDebugMessageToChannel", "DebugPrintGlobal")
+DEBUG_ARG_SIDE_EFFECTS = ("Kz(", "AN7(")
+
+
+def drop_debug_logs(text, tr):
+    names = "|".join(re.escape(tr.functions[f]) for f in DEBUG_LOG_FUNCTIONS)
+    pattern = re.compile(r"^call (?:%s)\(.*\)\n" % names, re.M)
+    return pattern.sub(lambda m: m.group(0) if any(x in m.group(0) for x in DEBUG_ARG_SIDE_EFFECTS) else "", text)
+
+
+# The base script carries ~65 KB of functions nothing calls (old versions, unused helpers). A function counts
+# as used when its name appears anywhere else, string literals included, which covers ExecuteFunc("Name").
+# The only ExecuteFunc calls with computed names read strings that were passed in as literals (checked by
+# hand, PMV 1.42); a new kind of computed call stops the build because dead-code removal could break it.
+DYNAMIC_EXECUTE_FUNC = {"H4", "j3[i]", 'EQ8(W57,"Callback"', "(LoadStr(R8,(AS5I"}
+ENTRY_POINTS = {"main", "config"}
+
+
+def drop_dead_functions(text):
+    dynamic = {a for a in re.findall(r"ExecuteFunc\(([^)]*)\)", text) if not a.startswith('"')}
+    if dynamic - DYNAMIC_EXECUTE_FUNC:
+        raise SystemExit(f"unknown computed ExecuteFunc {sorted(dynamic - DYNAMIC_EXECUTE_FUNC)}; "
+                         "check it before removing unreferenced functions")
+    block = re.compile(r"^function (\w+) takes.*?^endfunction\n", re.S | re.M)
+    while True:
+        heads = re.sub(r"^function \w+ takes", "", text, flags=re.M)
+        used = collections.Counter(re.findall(r"[A-Za-z_]\w*", heads))
+        dead = {name for name in re.findall(r"^function (\w+) takes", text, re.M)
+                if not used[name] and name not in ENTRY_POINTS}
+        if not dead:
+            return text
+        text = block.sub(lambda m: "" if m.group(1) in dead else m.group(0), text)
 
 
 def pjass_errors(script):
@@ -385,7 +473,9 @@ def main():
             sys.exit("not written: " + "; ".join(problems))
         open(out, "wb").write(patched)
         built.append(out)
-        print(f"built {out} ({len(patched):,} bytes)" + ("" if errors is not None else "  [pjass not found: syntax not checked]"))
+        print(f"built {out} ({len(patched):,} bytes; script {len(new_script):,} bytes, "
+              f"{MAX_SCRIPT_BYTES - len(new_script):,} below the 4 MiB limit)"
+              + ("" if errors is not None else "  [pjass not found: syntax not checked]"))
     if a.publish:
         publish(built, a.label, a.message)
     if a.upload:

@@ -1605,6 +1605,7 @@
 "LoadTriggerByStringKey": "EF8",
 "LocationToString": "XR7",
 "LockItemAsUndroppable": "BR9",
+"LogDebugMessageToChannel": "XM7",
 "LookupUnitTypeValue": "AAKO",
 "LoopMoveUnitToBaseWhileNearEnemy": "EFG",
 "LowerMoveSpeedBelowCap": "AH11",
@@ -4171,7 +4172,6 @@
 },
 "locals": {
 "AiEngageTargetWithAllies": {
-"LogDebugMessageToChannel": "XM7",
 "allyPlayerId": "E_8",
 "allyUnit": "Y47",
 "forceEngage": "VUF",
@@ -4245,7 +4245,6 @@
 "ComputeTowerDefenseRequirement": "D8G",
 "EnumExecuteHeroLaneCombat": "F3G",
 "GetSideBaseUnitN8": "JX",
-"LogDebugMessageToChannel": "XM7",
 "actionTaken": "J4",
 "distanceToBase": "GAG",
 "enemyHeroCount": "F_8",

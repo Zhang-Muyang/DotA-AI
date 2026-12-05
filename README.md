@@ -69,7 +69,7 @@ Both the normal map and its autotest variant are attached to the release. Each t
 
 ## AI testing
 
-> **Known issue:** the map built from `src/` does not start on Warcraft III 1.26 (Start returns to the lobby, for every build tested so far). AI work currently happens on top of a map that does run: see *PMV test maps* below. The rest of this section describes the shared tooling (telemetry, report, `-aix`) and the `src/` autotest build.
+> **Known issue:** the map built from `src/` does not start on Warcraft III 1.26 (Start returns to the lobby, for every build tested so far): its `war3map.j` is 6.4 MB, and 1.26 refuses scripts over 4 MiB. AI work currently happens on top of a map that does run: see *PMV test maps* below. The rest of this section describes the shared tooling (telemetry, report, `-aix`) and the `src/` autotest build.
 
 ### PMV test maps (current)
 
@@ -91,6 +91,13 @@ Publishing refuses to run without an explicit `GH_CONFIG_DIR`, so the default gh
 Without gh: `python3 tools/pmv_build.py --label r3 --upload -m "what to test"` force-pushes a single commit with just the three maps (named `pmv-<label>*.w3x`) and a download page to the `test-builds` branch, using git only. Download them from `https://github.com/<owner>/<repo>/tree/test-builds`.
 
 The PMV script is obfuscated. The changes are written with this repository's readable names (`pmv/core.j`, `pmv/globals.j`, and the edit list in `tools/pmv_build.py`) and translated with `pmv/names.json`. `tools/pmv_build.py --remap <readable war3map.j>` regenerates that file with `tools/jassmap.py`. The build fails if pjass reports any error the base script does not already have.
+
+**Script size limit.** Warcraft III 1.26 refuses a `war3map.j` over 4 MiB (4,194,304 bytes): the lobby shows no player slots and Start returns to the lobby (r5/r6 hit this). The base script is already 4,164,351 bytes, so the build makes room before it checks the size:
+- it drops the debug-log calls (their text only shows in `-dbgmode`);
+- it drops functions nothing references (by name, `function X`, or `ExecuteFunc("X")`). The build stops if it finds a computed `ExecuteFunc` name it has not been checked against;
+- it gives every identifier the patch adds a short unused name.
+
+A build whose script is within 4 KB of the limit fails. The build prints the remaining budget.
 
 To run the autotest map: **Single Player → Custom Game**, pick the `-autotest` map, sit in a **Sentinel** slot, set the other 4 Sentinel slots and 4 Scourge slots to **Computer** (leave one Scourge slot open, so it is 4 vs 4), and start. Do not pick a hero. The mode (`-ap`) is applied automatically and you get full map vision. The report warns if the teams are uneven or if your slot got a hero.
 
