@@ -43,13 +43,15 @@ MANUAL_NAMES = {
                   "AiTryOrganizeGank": "PTG", "OnUnitDeathHandler": "R49",
                   "HandleTeamOneVictory": "T19", "HandleTeamTwoVictory": "T69", "main": "main",
                   "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG", "LogDebugMessageToChannel": "XM7",
-                  "AttemptTeleportOrBlinkToTarget": "FZ8", "SpawnCreepWavesForClearedLanes": "ZE9"},
+                  "AttemptTeleportOrBlinkToTarget": "FZ8", "SpawnCreepWavesForClearedLanes": "ZE9",
+                  "AiSendTeamHeroesToRoshan": "PPG"},
     "globals": {"PlayerAssistCount": "IU", "WinningTeamId": "O44", "Team2PrimaryLaneChoice": "G2"},
 }
 EDITED_FUNCTIONS = ["HeroAiMainDecisionRoutine", "EnumRunHeroAiThread", "AiEngageTargetWithAllies",
                     "AiLastHitOrDenyLowHealthTarget", "AiHarassCastByHeroType", "OnUnitDeathHandler",
                     "HandleTeamOneVictory", "HandleTeamTwoVictory", "EvaluateHeroSurroundingThreat",
-                    "SelectLaneForScourgeHero", "SelectLaneForSentinelHero", "SpawnCreepWavesForClearedLanes"]
+                    "SelectLaneForScourgeHero", "SelectLaneForSentinelHero", "SpawnCreepWavesForClearedLanes",
+                    "AiTryOrganizeGank", "AiEvaluateHeroAbilityCast", "AiSendTeamHeroesToRoshan"]
 TRACED = [  # (wrapper, wrapped function, enter/finish counter slot)
     ("AiTelTracedMainLoop", "RunAiMainPeriodicLoop", 16), ("AiTelTracedShopping", "AiRunShoppingChecksForAllPlayers", 32),
     ("AiTelTracedGank", "AiTryOrganizeGank", 48), ("AiTelTracedHeroTick", "TickHeroAiAndVisibility", 64)]
@@ -169,9 +171,20 @@ EDITS = [
      "if AiExpOn(9,playerId)and x9Far>0 and x4Enemies+x9Far>=3 and alliedHeroCount+1<x4Enemies+x9Far then\n"
      "set threatScore=threatScore-R2I(x9FarW+.5)\ncall AiExpHit(9,playerId)\nendif\n"
      "if(enemyInRangeFlag)then\nset threatScore=threatScore-1\n"),
-    # X10: the neutral respawn check records when it actually runs, so stacking is timed from the real spawn clock
-    ("SpawnCreepWavesForClearedLanes", "if FirstExecutionFlag==false then\nreturn false\nendif\n",
-     "if FirstExecutionFlag==false then\nreturn false\nendif\ncall AiStackOnSpawnCheck()\n"),
+    # X11: one team plan (pmv/strategy_b.j) decides for every team-level system. Ganks are organised only while the
+    # side farms, jungling only while farming (or by the carry when the plan gives it space), Roshan only in a group push.
+    # The base organiser sent the Scourge to Roshan on the Sentinel's score (when the Scourge was behind); X11 uses the
+    # Scourge's own score.
+    ("AiTryOrganizeGank", "if(sentinelScore>=3 and(MenuSelectionIndexA<4 and",
+     "if(((sentinelScore>=3 and not AiExpOn(11,7))or(scourgeScore>=3 and AiExpOn(11,7)))and(MenuSelectionIndexA<4 and"),
+    ("AiTryOrganizeGank", "set tempK=0\nif scourgeReady then\n",
+     "if not AiPlanAllowGank(0)then\nset sentinelReady=false\nendif\nif not AiPlanAllowGank(1)then\nset scourgeReady=false\nendif\n"
+     "if(not sentinelReady)and(not scourgeReady)then\nreturn\nendif\nset tempK=0\nif scourgeReady then\n"),
+    ("AiEvaluateHeroAbilityCast", "return false\nendif\ncall MoveLocation(TempScanLocation,GetUnitX(heroUnit),GetUnitY(heroUnit))\n",
+     "return false\nendif\nif not AiPlanAllowJungle(playerId)then\nreturn false\nendif\n"
+     "call MoveLocation(TempScanLocation,GetUnitX(heroUnit),GetUnitY(heroUnit))\n"),
+    ("AiSendTeamHeroesToRoshan", "if isTeamOne then\nset SinglePlayerForce=TeamOneForce\n",
+     "if AiPlanBlockRoshan(isTeamOne)then\nreturn\nendif\nif isTeamOne then\nset SinglePlayerForce=TeamOneForce\n"),
     # X7: harass mana floor
     ("AiHarassCastByHeroType", 'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n',
      'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n'
@@ -376,9 +389,9 @@ EXPERIMENT_NOTES = """| id | change |
 | X4 | nearby heroes are weighted by level and HP in the retreat threat count |
 | X6 | timed last-hit/deny: learned damage per creep type, attack timed with lead time and incoming damage |
 | X7 | below 35% mana, no harass spells unless the target can be killed |
-| X8 | team plan: farm in lanes by default; group to push when the team has a numbers or level advantage (or late game), spread again when it is gone |
+| X8 | team plan: farm in lanes by default; group to push when the team has a numbers or level/item advantage (or late game), spread again when it is gone |
 | X9 | a grouped enemy push (3+ heroes) near our towers: gather at the next tower back, engage together once gathered or at the tower; no lone teleports into a stronger group |
-| X10 | a support (not the top farmer) stacks the nearest own-jungle camp: hits it at :52-:53, walks out so the camp respawns at :00 |"""
+| X11 | one team plan for ganks, jungling and Roshan; regroup at towers when outnumbered or when the push meets a stronger group; carry space when behind |"""
 
 
 def git(*args):

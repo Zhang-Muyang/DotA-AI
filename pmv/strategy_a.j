@@ -4,6 +4,9 @@ local boolean alive=u!=null and GetWidgetLife(u)>.405 and not PlayerHeroDead[pla
 set u=null
 return alive
 endfunction
+function AiPlanPower takes integer playerId returns real
+return(GetHeroLevel(TrackedSideUnit[playerId])+3.)*RMinBJ(RMaxBJ(AiPlayerTimeThreshold[752+playerId],1.),3.)
+endfunction
 function AiPlanTopFarmer takes integer side returns integer
 local integer playerId=side*6+1
 local integer best=-1

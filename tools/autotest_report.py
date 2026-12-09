@@ -20,7 +20,9 @@ REPLAY_REL = os.path.join("replay", "LastReplay.w3g")
 TEAMS = {0: "Sentinel", 1: "Scourge"}
 EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 weighted threat count",
                6: "X6 timed last-hit", 7: "X7 harass mana floor", 8: "X8 team plan: farm or group",
-               9: "X9 regroup before defending", 10: "X10 support stacks camps"}
+               9: "X9 regroup before defending", 11: "X11 one team plan for all"}
+PLAN_MODES = {0: "farm", 1: "group push", 2: "defend", 3: "regroup", 4: "carry space"}
+PLAN_WHY = {1: "level lead", 2: "numbers lead", 3: "late game", 4: "back-off", 5: "outnumbered", 6: "behind", 7: "enemy push"}
 AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}
 STUCK_SNAPSHOTS = 4          # same spot for this many consecutive 30 s snapshots (= 90 s+)
 STUCK_RADIUS = 150
@@ -77,7 +79,7 @@ class Run:
         self.exps = [r for r in self.records if r["kind"] == "X"]
         self.details = {r["p"]: r for r in self.records if r["kind"] == "Q"}      # last one per player
         self.buildings = [r for r in self.records if r["kind"] == "B"]
-        self.pulls = [r for r in self.records if r["kind"] == "P"]
+        self.holds = [r for r in self.records if r["kind"] == "W"]
         self.plans = [r for r in self.records if r["kind"] == "M"]
         self.defenses = [r for r in self.records if r["kind"] == "R"]
         self.by_player = defaultdict(list)
@@ -283,31 +285,24 @@ def report(run, prev=None):
         out += ["## Learned last-hit damage (X6)", "",
                 ", ".join(f"p{pid} {names.get(pid, '?')} {d}" for pid, d in learned), ""]
     if run.plans or run.defenses:
-        why = {1: "level lead", 2: "numbers lead", 3: "late game"}
-        out += ["## Team plan (X8) and regrouping (X9)", ""]
+        out += ["## Team plan (X8/X11) and regrouping (X9)", ""]
         for team in (0, 1):
-            plans = [p for p in run.plans if p.get("s") == team]
-            grouped, since = 0, None
+            plans = sorted((p for p in run.plans if p.get("s") == team), key=lambda p: p["t"])
+            spent, mode, since = Counter(), 0, 0
             for p in plans:
-                if p.get("m") == 1 and since is None:
-                    since = p["t"]
-                elif p.get("m") == 0 and since is not None:
-                    grouped, since = grouped + p["t"] - since, None
-            if since is not None:
-                grouped += run.duration - since
-            starts = [why.get(p.get("why"), "?") for p in plans if p.get("m") == 1]
+                spent[mode] += p["t"] - since
+                mode, since = p.get("m", 0), p["t"]
+            spent[mode] += max(run.duration - since, 0)
+            starts = Counter((p.get("m", 0), PLAN_WHY.get(p.get("why"), "?")) for p in plans)
+            parts = []
+            for m in sorted(spent):
+                why = ", ".join(f"{w} {n}" for (mm, w), n in sorted(starts.items()) if mm == m and m != 0)
+                parts.append(f"{PLAN_MODES.get(m, m)} {spent[m] // 60}:{spent[m] % 60:02d}" + (f" ({why})" if why else ""))
             defs = [d for d in run.defenses if d.get("s") == team]
-            out.append(f"- {TEAMS[team]}: grouped {len(starts)}x for {grouped // 60}:{grouped % 60:02d} total"
-                       + (f" ({', '.join(f'{k} {v}' for k, v in sorted(Counter(starts).items()))})" if starts else "")
+            out.append(f"- {TEAMS[team]}: " + ", ".join(parts)
                        + f"; enemy group pushes {sum(1 for d in defs if d.get('r') == 'start')}, heroes held to regroup "
-                       f"{sum(1 for d in defs if d.get('r') == 'hold')}")
-        out.append("")
-    if run.pulls:
-        out += ["## Camp stacking (X10: go = started, stacked / nostack = camp count after the respawn, abort / empty = gave up)", ""]
-        for team in (0, 1):
-            results = Counter(p.get("r") for p in run.pulls if p.get("s") == team)
-            if results:
-                out.append(f"- {TEAMS[team]}: " + ", ".join(f"{k} {v}" for k, v in sorted(results.items())))
+                       f"{sum(1 for d in defs if d.get('r') == 'hold')}, held at towers (X11) "
+                       f"{sum(1 for h in run.holds if h.get('s') == team)}")
         out.append("")
     if run.buildings:
         out += ["## Buildings and bosses", ""]

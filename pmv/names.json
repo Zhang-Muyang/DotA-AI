@@ -58,6 +58,7 @@
 "AiRetreatAlongAllyCreepLine": "GVG",
 "AiRunA01ZForcedMoveLoop": "J7G",
 "AiRunShoppingChecksForAllPlayers": "B4F",
+"AiSendTeamHeroesToRoshan": "PPG",
 "AiSummonPursueCastNfirEC57DuringB07T": "IIG",
 "AiToggleReservedItemSlot": "ATF",
 "AiTryOrganizeGank": "PTG",
@@ -4180,6 +4181,22 @@
 "targetUnit": "m5",
 "useWideRange": "VVF"
 },
+"AiEvaluateHeroAbilityCast": {
+"AlertNearbyAlliesAndPing": "FW8",
+"ScourgeToggleFlag": "Gw",
+"SentinelToggleFlag": "Gv",
+"heroTypeId": "i1",
+"heroUnit": "it",
+"isSpecialHeroType": "FNG",
+"matchCount": "UP",
+"overrideFlag": "j",
+"playerId": "O5",
+"secondaryUnit": "m5",
+"shouldCast": "FKG",
+"targetUnit": "FIG",
+"tempTargetUnit": "FJG",
+"useUltimate": "FMG"
+},
 "AiHarassCastByHeroType": {
 "AiResetOrderIdA": "D07",
 "AiResetOrderIdB": "D57",
@@ -4203,6 +4220,33 @@
 "orderIssued": "J4",
 "playerId": "O5",
 "searchLoc": "b5"
+},
+"AiSendTeamHeroesToRoshan": {
+"QueueHeroChatForForce": "FQ8",
+"SinglePlayerForce": "F57",
+"isTeamOne": "YV7",
+"playerId": "O5"
+},
+"AiTryOrganizeGank": {
+"AiAssignHeroCounterPush": "LXF",
+"CoordTransformFactorA": "FA7",
+"CoordTransformFactorB": "FB7",
+"GetHeroTypeBuildValuePrimary": "PNG",
+"LaneRoleBaseValue": "GS7",
+"QueueHeroChatForForce": "FQ8",
+"SinglePlayerForce": "F57",
+"gankTargetId": "G88",
+"heroTypeIndex": "j",
+"isSentinelSide": "YV7",
+"laneIndex": "PVG",
+"playerId": "O5",
+"scourgeReady": "PXG",
+"scourgeScore": "PZG",
+"sentinelReady": "PWG",
+"sentinelScore": "PYG",
+"tempInt": "YVF",
+"tempIntPUG": "PUG",
+"tempK": "k"
 },
 "EnumRunHeroAiThread": {},
 "EvaluateHeroSurroundingThreat": {
