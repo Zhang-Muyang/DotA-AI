@@ -3490,6 +3490,7 @@
 "ItemTypeIdTableA": "AU",
 "ItemTypeIdTableC": "LU",
 "ItemTypeIndexBaseItem": "E24",
+"ItemTypeIndexCounter": "JV",
 "IterAbilityId": "M67",
 "IteratedPlayerId": "P77",
 "LaneSpawnDisabledLane0": "PE4",

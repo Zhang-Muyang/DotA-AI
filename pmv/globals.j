@@ -8,7 +8,7 @@ constant integer AiTelEventCap=1500
 constant real AiTelSnapshotInterval=30.
 constant real AiTelFlushInterval=60.
 constant real AiTelMaxGameSeconds=3600.
-constant integer AiExpMaxId=11
+constant integer AiExpMaxId=12
 constant real AiHarassManaFloor=35.
 boolean AiTelEnabled=false
 boolean AiTelGameOver=false
@@ -40,13 +40,9 @@ real array AiLhExpire
 constant real AiX9Radius=1500.
 group AiX9Group=CreateGroup()
 integer array AiPlanMode
+real array AiNetWorth
+hashtable AiNwTable=null
 integer array AiPlanReason
-integer array AiPlanCarry
-real array AiPlanBackoffUntil
-real array AiPlanNoPushUntil
-boolean array AiHoldOn
-real array AiHoldLogAt
-real array AiHoldOrderAt
 real array AiPlanSince
 integer array AiPlanEnemyAvgLevel
 integer AiPlanCounter=0

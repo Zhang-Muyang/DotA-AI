@@ -63,11 +63,11 @@ class ReportTest(unittest.TestCase):
 class ReportDetailTest(unittest.TestCase):
     def test_state_share_buildings_and_split_ab(self):
         run = ReportTest.run_of(self, [
-            "H t=0 base=pmv v=x at=1 ab=split mode=ap", snap(60, 1), snap(60, 7),
+            "H t=0 base=pmv v=x at=1 ab=split mode=ap", snap(60, 1).replace(" g=300", " g=300 nw=2450"), snap(60, 7),
             "Q t=60 p=1 sh=1:45,9:15, it=0,0,0,0,0,0, ld=57", "Q t=60 p=7 sh=1:60, it=0,0,0,0,0,0,",
             "B t=50 o=6 k=1 u=1 n=Scourge Tower Level 1",
-            "M t=20 s=0 m=1 why=2 oa=5 ea=3 op=40 ep=24", "M t=50 s=0 m=3 why=4 on=30 en=45 ec=3",
-            "M t=56 s=0 m=0 why=0 oa=4 ea=5 op=30 ep=40", "W t=51 s=0 p=2 m=3",
+            "M t=20 s=0 m=1 why=2 oa=5 ea=3 op=40 ep=24", "M t=50 s=0 m=2 why=7 oa=4 ea=5 op=30 ep=40",
+            "M t=56 s=0 m=0 why=0 oa=4 ea=5 op=30 ep=40",
             "R t=30 s=0 r=start n=3 x=0 y=0", "R t=31 s=0 r=hold p=2",
             "X t=60 s=0 x1=1:0 x2=0:0 x4=1:3 x6=0:5 x7=1:0", "X t=60 s=1 x1=0:0 x2=1:2 x4=0:0 x6=1:6 x7=0:0"])
         self.assertEqual(run.state_share()[0], {1: 0.75, 9: 0.25})
@@ -76,8 +76,10 @@ class ReportDetailTest(unittest.TestCase):
         self.assertIn("0:50 Scourge Scourge Tower Level 1 killed by p1", text)
         self.assertIn("| X4 weighted threat count | on / 3 | off / 0 |", text)
         self.assertIn("p1 Crystal Maiden 57", text)
-        self.assertIn("- Sentinel: farm 0:24, group push 0:30 (numbers lead 1), regroup 0:06 (back-off 1); "
-                      "enemy group pushes 1, heroes held to regroup 1, held at towers (X11) 1", text)
+        self.assertIn("| 5.0 | 2450 |", text)
+        self.assertIn("| 5.0 | - |", text)
+        self.assertIn("- Sentinel: farm 0:24, group push 0:30 (numbers lead 1), defend 0:06 (enemy push 1); "
+                      "enemy group pushes 1, heroes held to regroup 1", text)
 
 
 class AutotestMapTest(unittest.TestCase):

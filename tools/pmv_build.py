@@ -45,7 +45,7 @@ MANUAL_NAMES = {
                   "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG", "LogDebugMessageToChannel": "XM7",
                   "AttemptTeleportOrBlinkToTarget": "FZ8", "SpawnCreepWavesForClearedLanes": "ZE9",
                   "AiSendTeamHeroesToRoshan": "PPG"},
-    "globals": {"PlayerAssistCount": "IU", "WinningTeamId": "O44", "Team2PrimaryLaneChoice": "G2"},
+    "globals": {"ItemTypeIndexCounter": "JV", "PlayerAssistCount": "IU", "WinningTeamId": "O44", "Team2PrimaryLaneChoice": "G2"},
 }
 EDITED_FUNCTIONS = ["HeroAiMainDecisionRoutine", "EnumRunHeroAiThread", "AiEngageTargetWithAllies",
                     "AiLastHitOrDenyLowHealthTarget", "AiHarassCastByHeroType", "OnUnitDeathHandler",
@@ -391,7 +391,8 @@ EXPERIMENT_NOTES = """| id | change |
 | X7 | below 35% mana, no harass spells unless the target can be killed |
 | X8 | team plan: farm in lanes by default; group to push when the team has a numbers or level/item advantage (or late game), spread again when it is gone |
 | X9 | a grouped enemy push (3+ heroes) near our towers: gather at the next tower back, engage together once gathered or at the tower; no lone teleports into a stronger group |
-| X11 | one team plan for ganks, jungling and Roshan; regroup at towers when outnumbered or when the push meets a stronger group; carry space when behind |"""
+| X11 | one team plan for ganks, jungling and Roshan (running trips are called off when the plan changes); Scourge Roshan uses its own score |
+| X12 | team strength, top farmer and threat weights count net worth (gold + item cost), not only levels |"""
 
 
 def git(*args):
