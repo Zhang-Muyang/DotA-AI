@@ -15,6 +15,9 @@ endif
 return 150.
 endfunction
 function AiLhArm takes integer playerId,unit targetUnit returns nothing
+if AiPosYield(playerId,targetUnit)then
+return
+endif
 if AiLhTarget[playerId]!=targetUnit then
 set AiLhTarget[playerId]=targetUnit
 set AiLhPrevHp[playerId]=-1.
@@ -95,7 +98,9 @@ set lead=AiLhAttackPoint+gap/RMaxBJ(GetUnitMoveSpeed(heroUnit),100.)
 if IsUnitType(heroUnit,UNIT_TYPE_RANGED_ATTACKER)then
 set lead=lead+RMinBJ(distance,GetHeroAttackRange(heroUnit))/AiLhProjectileSpeed
 endif
-if life-AiLhDps[playerId]*lead<=AiLhDamage(heroUnit,targetUnit)then
+if life-AiLhDps[playerId]*lead<=AiLhDamage(heroUnit,targetUnit)and AiPosYield(playerId,targetUnit)then
+set AiLhTarget[playerId]=null
+elseif life-AiLhDps[playerId]*lead<=AiLhDamage(heroUnit,targetUnit)then
 set AiLhTarget[playerId]=null
 set AiPrimaryTargetUnit[96+playerId]=targetUnit
 call DisableTrigger(PerPlayerAiControlTrigger[playerId])

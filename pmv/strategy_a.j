@@ -48,6 +48,144 @@ set playerId=playerId+1
 endloop
 set u=null
 endfunction
+function AiPosPrior takes unit heroUnit returns real
+local integer typeId=GetUnitTypeId(heroUnit)
+if HeroMatchesRoleCategory(typeId,HeroRoleCategoryOne)then
+return 1.
+elseif HeroMatchesRoleCategory(typeId,HeroRoleCategoryTwo)then
+return .8
+elseif HeroMatchesRoleCategory(typeId,HeroRoleCategoryThree)then
+return .45
+elseif HeroMatchesRoleCategory(typeId,HeroRoleCategorySix)then
+return .4
+elseif HeroMatchesRoleCategory(typeId,HeroRoleCategoryFour)or HeroMatchesRoleCategory(typeId,HeroRoleCategoryFive)then
+return .15
+endif
+return .4
+endfunction
+function AiPosValid takes integer playerId returns boolean
+return playerId>0 and playerId<12 and playerId!=6 and TrackedSideUnit[playerId]!=null
+endfunction
+function AiPosAnnounce takes integer side returns nothing
+local string text=""
+local integer rank=1
+local integer playerId
+loop
+exitwhen rank>5
+set playerId=side*6+1
+loop
+exitwhen playerId>side*6+5
+if AiPosValid(playerId)and AiPos[playerId]==rank then
+set text=text+"  "+I2S(rank)+" "+GetUnitName(TrackedSideUnit[playerId])
+endif
+set playerId=playerId+1
+endloop
+set rank=rank+1
+endloop
+set playerId=side*6+1
+loop
+exitwhen playerId>side*6+5
+if GetPlayerSlotState(Player(playerId))==PLAYER_SLOT_STATE_PLAYING and GetPlayerController(Player(playerId))==MAP_CONTROL_USER then
+call DisplayTimedTextToPlayer(Player(playerId),0,0,10.,"|cff66ccffAI team roles:|r"+text+"   (-core / -support / -flex to set yours)")
+endif
+set playerId=playerId+1
+endloop
+endfunction
+function AiPosUpdate takes integer side returns nothing
+local integer playerId=side*6+1
+local integer other
+local integer rank
+local integer leader=-1
+local integer carry=AiPosCarry[side]
+local integer oldCarry=AiPosCarry[side]
+local real topWorth=1.
+local real topPrior=0.
+local real prior
+local real w=RMaxBJ(.3,1.-.7*ElapsedGameSeconds/1200.)
+loop
+exitwhen playerId>side*6+5
+if AiPosValid(playerId)then
+set topWorth=RMaxBJ(topWorth,AiNetWorth[playerId])
+set topPrior=RMaxBJ(topPrior,AiPosPrior(TrackedSideUnit[playerId]))
+endif
+set playerId=playerId+1
+endloop
+set playerId=side*6+1
+loop
+exitwhen playerId>side*6+5
+if AiPosValid(playerId)then
+set prior=AiPosPrior(TrackedSideUnit[playerId])
+set AiPosScore[playerId]=prior*w+AiNetWorth[playerId]/topWorth*(1.-w)+2.*AiPosOverride[playerId]
+if leader<0 or AiPosScore[playerId]>AiPosScore[leader]then
+set leader=playerId
+endif
+endif
+set playerId=playerId+1
+endloop
+if leader<0 then
+return
+endif
+if not AiPosValid(carry)or AiExpTeam(carry)!=side or AiPosOverride[carry]<0 or AiPosOverride[leader]>0 then
+set carry=leader
+elseif leader!=carry and AiPosScore[leader]>AiPosScore[carry]*1.2 then
+if AiPosChallenger[side]!=leader then
+set AiPosChallenger[side]=leader
+set AiPosChallengeSince[side]=ElapsedGameSeconds
+elseif ElapsedGameSeconds>=AiPosChallengeSince[side]+60. then
+set carry=leader
+endif
+else
+set AiPosChallenger[side]=-1
+endif
+if carry!=oldCarry then
+set AiPosChallenger[side]=-1
+endif
+set AiPosCarry[side]=carry
+set playerId=side*6+1
+loop
+exitwhen playerId>side*6+5
+if AiPosValid(playerId)then
+if playerId==carry then
+set AiPos[playerId]=1
+else
+set rank=2
+set other=side*6+1
+loop
+exitwhen other>side*6+5
+if other!=playerId and other!=carry and AiPosValid(other)and(AiPosScore[other]>AiPosScore[playerId]or(AiPosScore[other]==AiPosScore[playerId]and other<playerId))then
+set rank=rank+1
+endif
+set other=other+1
+endloop
+set AiPos[playerId]=rank
+endif
+endif
+set playerId=playerId+1
+endloop
+set AiPosEarlyLineup[side]=topPrior<=.45
+if carry!=oldCarry then
+call AiTelEvent("C"+AiTelTime()+" s="+I2S(side)+" p="+I2S(carry)+" sc="+I2S(R2I(AiPosScore[carry]*100.)))
+endif
+if AiExpOn(15,side*6+1)and ElapsedGameSeconds>=120. and(not AiPosAnnounced[side]or carry!=oldCarry)then
+set AiPosAnnounced[side]=true
+call AiPosAnnounce(side)
+endif
+endfunction
+function AiPosYield takes integer playerId,unit targetUnit returns boolean
+local integer other=AiExpTeam(playerId)*6+1
+if not AiExpOn(15,playerId)or AiPos[playerId]<4 or ElapsedGameSeconds>=1800. or not IsUnitEnemy(targetUnit,Player(playerId))then
+return false
+endif
+loop
+exitwhen other>AiExpTeam(playerId)*6+5
+if other!=playerId and AiPosValid(other)and AiPos[other]<=2 and GetWidgetLife(TrackedSideUnit[other])>.405 and not IsHeroLowHealthOrMana(TrackedSideUnit[other])and IsUnitInRange(TrackedSideUnit[other],targetUnit,GetHeroAttackRange(TrackedSideUnit[other])+350.)then
+call AiExpHit(15,playerId)
+return true
+endif
+set other=other+1
+endloop
+return false
+endfunction
 function AiPlanPower takes integer playerId,integer side returns real
 if AiExpOn(12,side*6+1)then
 return AiHeroStrength(TrackedSideUnit[playerId],side)
@@ -57,6 +195,9 @@ endfunction
 function AiPlanTopFarmer takes integer side returns integer
 local integer playerId=side*6+1
 local integer best=-1
+if AiExpOn(15,side*6+1)and AiPosValid(AiPosCarry[side])then
+return AiPosCarry[side]
+endif
 loop
 exitwhen playerId>side*6+5
 if TrackedSideUnit[playerId]!=null and(best<0 or(AiExpOn(12,playerId)and AiNetWorth[playerId]>AiNetWorth[best])or(not AiExpOn(12,playerId)and PlayerKillCount[playerId]>PlayerKillCount[best]))then

@@ -4,11 +4,11 @@ constant string AutoTestModeCommand="ap"
 constant string AiTelFile="DotA-AI\\telemetry.txt"
 constant string AiTelBuild="@@BUILD@@"
 constant integer AiTelLineCap=6000
-constant integer AiTelEventCap=1500
+constant integer AiTelEventCap=2500
 constant real AiTelSnapshotInterval=30.
 constant real AiTelFlushInterval=60.
 constant real AiTelMaxGameSeconds=3600.
-constant integer AiExpMaxId=12
+constant integer AiExpMaxId=15
 constant real AiHarassManaFloor=35.
 boolean AiTelEnabled=false
 boolean AiTelGameOver=false
@@ -56,3 +56,29 @@ real array AiDefY
 real array AiDefEnemyPower
 boolean array AiDefHeld
 real array AiDefTpNext
+integer array AiPos
+real array AiPosScore
+integer array AiPosOverride
+integer array AiPosCarry
+integer array AiPosChallenger
+real array AiPosChallengeSince
+boolean array AiPosAnnounced
+boolean array AiPosEarlyLineup
+integer array AiFightMode
+real array AiFightSince
+real array AiFightSeen
+real array AiFightX
+real array AiFightY
+unit array AiFightFocus
+boolean array AiFightIn
+boolean array AiFightHeld
+real array AiFightOrderAt
+integer array AiFightDeaths
+integer array AiFightEnemyDeaths
+integer AiCombatCounter=0
+real array AiGankNext
+real array AiGankLaunchAt
+integer AiGankFirst=-1
+integer AiGankSecond=-1
+real AiGankAttack=0.
+real AiGankDefense=0.

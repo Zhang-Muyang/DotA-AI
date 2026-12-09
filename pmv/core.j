@@ -5,7 +5,7 @@ endif
 return 0
 endfunction
 function AiExpIsKnown takes integer expId returns boolean
-return expId==1 or expId==2 or expId==4 or expId==6 or expId==7 or expId==8 or expId==9 or expId==11 or expId==12
+return expId==1 or expId==2 or expId==4 or expId==6 or expId==7 or expId==8 or expId==9 or expId==11 or expId==12 or expId==13 or expId==14 or expId==15
 endfunction
 function AiExpName takes integer expId returns string
 if expId==1 then
@@ -26,6 +26,12 @@ elseif expId==11 then
 return "X11 one team plan for all"
 elseif expId==12 then
 return "X12 strength counts net worth"
+elseif expId==13 then
+return "X13 team fight: commit or disengage, focus"
+elseif expId==14 then
+return "X14 gank planner"
+elseif expId==15 then
+return "X15 positions 1-5 (carry first)"
 endif
 return "?"
 endfunction
@@ -100,7 +106,7 @@ function AiTelSnapshotPlayer takes integer playerId returns nothing
 local unit heroUnit=TrackedSideUnit[playerId]
 local player whichPlayer=Player(playerId)
 if GetPlayerSlotState(whichPlayer)==PLAYER_SLOT_STATE_PLAYING and heroUnit!=null then
-call AiTelAdd("S"+AiTelTime()+" p="+I2S(playerId)+" c="+AiTelBoolStr(GetPlayerController(whichPlayer)==MAP_CONTROL_COMPUTER)+" lv="+I2S(GetHeroLevel(heroUnit))+" k="+I2S(PlayerMultiboardStat[playerId])+" d="+I2S(PlayerDeaths[playerId])+" a="+I2S(PlayerAssistCount[playerId])+" cs="+I2S(PlayerKillCount[playerId])+" dn="+I2S(PlayerDenyCount[playerId])+" nk="+I2S(PlayerNeutralKillCount[playerId])+" g="+I2S(GetPlayerState(whichPlayer,PLAYER_STATE_RESOURCE_GOLD))+" nw="+I2S(R2I(AiNetWorth[playerId]))+" st="+I2S(PlayerLaneRole[playerId])+" al="+AiTelBoolStr(GetWidgetLife(heroUnit)>.405)+" hp="+I2S(R2I(GetUnitLifePercent(heroUnit)))+" mp="+I2S(R2I(GetUnitManaPercent(heroUnit)))+" x="+I2S(R2I(GetUnitX(heroUnit)))+" y="+I2S(R2I(GetUnitY(heroUnit)))+" sc="+I2S(AiTelStateChanges[playerId])+" te="+I2S(AiTelThreadEnter[playerId])+" td="+I2S(AiTelThreadDone[playerId])+" n="+GetUnitName(heroUnit))
+call AiTelAdd("S"+AiTelTime()+" p="+I2S(playerId)+" c="+AiTelBoolStr(GetPlayerController(whichPlayer)==MAP_CONTROL_COMPUTER)+" lv="+I2S(GetHeroLevel(heroUnit))+" k="+I2S(PlayerMultiboardStat[playerId])+" d="+I2S(PlayerDeaths[playerId])+" a="+I2S(PlayerAssistCount[playerId])+" cs="+I2S(PlayerKillCount[playerId])+" dn="+I2S(PlayerDenyCount[playerId])+" nk="+I2S(PlayerNeutralKillCount[playerId])+" g="+I2S(GetPlayerState(whichPlayer,PLAYER_STATE_RESOURCE_GOLD))+" nw="+I2S(R2I(AiNetWorth[playerId]))+" st="+I2S(PlayerLaneRole[playerId])+" ps="+I2S(AiPos[playerId])+" al="+AiTelBoolStr(GetWidgetLife(heroUnit)>.405)+" hp="+I2S(R2I(GetUnitLifePercent(heroUnit)))+" mp="+I2S(R2I(GetUnitManaPercent(heroUnit)))+" x="+I2S(R2I(GetUnitX(heroUnit)))+" y="+I2S(R2I(GetUnitY(heroUnit)))+" sc="+I2S(AiTelStateChanges[playerId])+" te="+I2S(AiTelThreadEnter[playerId])+" td="+I2S(AiTelThreadDone[playerId])+" n="+GetUnitName(heroUnit))
 endif
 set heroUnit=null
 set whichPlayer=null
@@ -269,7 +275,7 @@ call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"|cffffcc00"+AiExpName(expId)+
 endif
 set expId=expId+1
 endloop
-call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|8|9|11|12|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
+call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|8|9|11|12|13|14|15|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
 endfunction
 function AiExpCommand takes nothing returns boolean
 local string text=StringCase(GetEventPlayerChatString(),false)
@@ -291,7 +297,7 @@ set firstId=S2I(target)
 set lastId=firstId
 endif
 if(mode!="on" and mode!="off")or(target!="all" and not AiExpIsKnown(firstId))then
-call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|8|9|11|12|all> <on|off> [s|c]")
+call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|8|9|11|12|13|14|15|all> <on|off> [s|c]")
 return false
 endif
 set expId=firstId
@@ -323,6 +329,31 @@ call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,15.,"AI telemetry on, saved
 endif
 return false
 endfunction
+function AiPosCommand takes nothing returns boolean
+local string text=StringCase(GetEventPlayerChatString(),false)
+local integer playerId=GetPlayerId(GetTriggerPlayer())
+local string what="decided by hero and farm"
+if text=="-core" then
+set AiPosOverride[playerId]=1
+set what="core: AI supports give you farm"
+elseif text=="-support" then
+set AiPosOverride[playerId]=-1
+set what="support"
+else
+set AiPosOverride[playerId]=0
+endif
+call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,10.,"|cff66ccffAI team roles:|r you are "+what)
+call AiTelEvent("A"+AiTelTime()+" p="+I2S(playerId)+" cmd=pos_"+I2S(AiPosOverride[playerId]))
+return false
+endfunction
+function AiPosRegisterCommands takes player whichPlayer returns nothing
+local trigger t=CreateTrigger()
+call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-core",true)
+call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-support",true)
+call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-flex",true)
+call TriggerAddCondition(t,Condition(function AiPosCommand))
+set t=null
+endfunction
 function AiExpRegisterCommands takes player whichPlayer returns nothing
 local trigger t=CreateTrigger()
 call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-aix",false)
@@ -343,6 +374,7 @@ set expId=expId+1
 endloop
 call ExecuteFunc("AiLhInit")
 call ExecuteFunc("AiPlanInit")
+call ExecuteFunc("AiCombatInit")
 if FirstPlayingUser!=null then
 call AiExpRegisterCommands(FirstPlayingUser)
 endif
@@ -350,6 +382,9 @@ loop
 exitwhen playerId>11
 if Player(playerId)!=FirstPlayingUser and(playerId==0 or playerId==6 or IsPlayerObserver(Player(playerId)))then
 call AiExpRegisterCommands(Player(playerId))
+endif
+if GetPlayerController(Player(playerId))==MAP_CONTROL_USER and GetPlayerSlotState(Player(playerId))==PLAYER_SLOT_STATE_PLAYING then
+call AiPosRegisterCommands(Player(playerId))
 endif
 set playerId=playerId+1
 endloop

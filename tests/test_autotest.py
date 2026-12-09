@@ -63,11 +63,13 @@ class ReportTest(unittest.TestCase):
 class ReportDetailTest(unittest.TestCase):
     def test_state_share_buildings_and_split_ab(self):
         run = ReportTest.run_of(self, [
-            "H t=0 base=pmv v=x at=1 ab=split mode=ap", snap(60, 1).replace(" g=300", " g=300 nw=2450"), snap(60, 7),
+            "H t=0 base=pmv v=x at=1 ab=split mode=ap", snap(60, 1).replace(" g=300", " g=300 nw=2450").replace(" st=1", " st=1 ps=1"), snap(60, 7),
             "Q t=60 p=1 sh=1:45,9:15, it=0,0,0,0,0,0, ld=57", "Q t=60 p=7 sh=1:60, it=0,0,0,0,0,0,",
             "B t=50 o=6 k=1 u=1 n=Scourge Tower Level 1",
             "M t=20 s=0 m=1 why=2 oa=5 ea=3 op=40 ep=24", "M t=50 s=0 m=2 why=7 oa=4 ea=5 op=30 ep=40",
             "M t=56 s=0 m=0 why=0 oa=4 ea=5 op=30 ep=40",
+            "F t=40 s=0 r=start n=4 op=30 ep=20", "F t=41 s=0 r=1 op=30 ep=20", "F t=45 s=0 r=end od=0 ed=1",
+            "G t=30 s=0 tg=7 g1=2 g2=-1 a=40 d=12", "D t=38 v=7 k=2 lv=5 st=1 rt=-1",
             "R t=30 s=0 r=start n=3 x=0 y=0", "R t=31 s=0 r=hold p=2",
             "X t=60 s=0 x1=1:0 x2=0:0 x4=1:3 x6=0:5 x7=1:0", "X t=60 s=1 x1=0:0 x2=1:2 x4=0:0 x6=1:6 x7=0:0"])
         self.assertEqual(run.state_share()[0], {1: 0.75, 9: 0.25})
@@ -78,6 +80,9 @@ class ReportDetailTest(unittest.TestCase):
         self.assertIn("p1 Crystal Maiden 57", text)
         self.assertIn("| 5.0 | 2450 |", text)
         self.assertIn("| 5.0 | - |", text)
+        self.assertIn("- Sentinel: 1 fights, commit 1, disengage 0; deaths in fights: own 0, enemy 1", text)
+        self.assertIn("- Sentinel: 1 ganks, kill 1, lost a ganker 0", text)
+        self.assertIn("- Sentinel: 1 Crystal Maiden (2450)", text)
         self.assertIn("- Sentinel: farm 0:24, group push 0:30 (numbers lead 1), defend 0:06 (enemy push 1); "
                       "enemy group pushes 1, heroes held to regroup 1", text)
 

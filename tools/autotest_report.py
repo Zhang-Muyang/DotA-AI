@@ -21,7 +21,8 @@ TEAMS = {0: "Sentinel", 1: "Scourge"}
 EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 weighted threat count",
                6: "X6 timed last-hit", 7: "X7 harass mana floor", 8: "X8 team plan: farm or group",
                9: "X9 regroup before defending", 11: "X11 one team plan for all",
-               12: "X12 strength counts net worth"}
+               12: "X12 strength counts net worth", 13: "X13 team fight: commit or disengage, focus",
+               14: "X14 gank planner", 15: "X15 positions 1-5 (carry first)"}
 PLAN_MODES = {0: "farm", 1: "group push", 2: "defend"}
 PLAN_WHY = {1: "strength lead", 2: "numbers lead", 3: "late game", 7: "enemy push"}
 AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}
@@ -82,6 +83,8 @@ class Run:
         self.buildings = [r for r in self.records if r["kind"] == "B"]
         self.plans = [r for r in self.records if r["kind"] == "M"]
         self.defenses = [r for r in self.records if r["kind"] == "R"]
+        self.fights = [r for r in self.records if r["kind"] == "F"]
+        self.ganks = [r for r in self.records if r["kind"] == "G"]
         self.by_player = defaultdict(list)
         for s in self.snaps:
             self.by_player[s["p"]].append(s)
@@ -302,6 +305,35 @@ def report(run, prev=None):
             out.append(f"- {TEAMS[team]}: " + ", ".join(parts)
                        + f"; enemy group pushes {sum(1 for d in defs if d.get('r') == 'start')}, heroes held to regroup "
                        f"{sum(1 for d in defs if d.get('r') == 'hold')}")
+        out.append("")
+    if run.fights:
+        out += ["## Team fights (X13: commit = all in on one focus target, disengage = all retreat)", ""]
+        for team in (0, 1):
+            f = [r for r in run.fights if r.get("s") == team]
+            ends = [r for r in f if r.get("r") == "end"]
+            out.append(f"- {TEAMS[team]}: {sum(1 for r in f if r.get('r') == 'start')} fights, "
+                       f"commit {sum(1 for r in f if r.get('r') == 1)}, disengage {sum(1 for r in f if r.get('r') == 2)}; "
+                       f"deaths in fights: own {sum(r.get('od', 0) for r in ends)}, enemy {sum(r.get('ed', 0) for r in ends)}")
+        out.append("")
+    if run.ganks:
+        out += ["## Ganks (X14: kill = target died within 40 s, lost = a ganker died within 40 s)", ""]
+        for team in (0, 1):
+            g = [r for r in run.ganks if r.get("s") == team]
+            kills = lost = 0
+            for r in g:
+                window = [d for d in run.deaths if r["t"] <= d.get("t", -1) <= r["t"] + 40]
+                kills += any(d.get("v") == r.get("tg") and team_of(d.get("k", -1)) == team for d in window)
+                lost += any(d.get("v") in (r.get("g1"), r.get("g2")) for d in window)
+            if g:
+                out.append(f"- {TEAMS[team]}: {len(g)} ganks, kill {kills}, lost a ganker {lost}")
+        out.append("")
+    roles = {pid: snaps[-1] for pid, snaps in run.by_player.items() if snaps[-1].get("ps", 0) > 0}
+    if roles:
+        out += ["## Positions at the end (X15)", ""]
+        for team in (0, 1):
+            ranked = sorted((s.get("ps"), s.get("n", "?"), s.get("nw", 0)) for pid, s in roles.items() if team_of(pid) == team)
+            if ranked:
+                out.append(f"- {TEAMS[team]}: " + ", ".join(f"{ps} {n} ({nw})" for ps, n, nw in ranked))
         out.append("")
     if run.buildings:
         out += ["## Buildings and bosses", ""]

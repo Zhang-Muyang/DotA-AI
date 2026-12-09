@@ -44,7 +44,7 @@ MANUAL_NAMES = {
                   "HandleTeamOneVictory": "T19", "HandleTeamTwoVictory": "T69", "main": "main",
                   "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG", "LogDebugMessageToChannel": "XM7",
                   "AttemptTeleportOrBlinkToTarget": "FZ8", "SpawnCreepWavesForClearedLanes": "ZE9",
-                  "AiSendTeamHeroesToRoshan": "PPG"},
+                  "AiSendTeamHeroesToRoshan": "PPG", "AiAssignHeroCounterPush": "LXF"},
     "globals": {"ItemTypeIndexCounter": "JV", "PlayerAssistCount": "IU", "WinningTeamId": "O44", "Team2PrimaryLaneChoice": "G2"},
 }
 EDITED_FUNCTIONS = ["HeroAiMainDecisionRoutine", "EnumRunHeroAiThread", "AiEngageTargetWithAllies",
@@ -185,6 +185,10 @@ EDITS = [
      "call MoveLocation(TempScanLocation,GetUnitX(heroUnit),GetUnitY(heroUnit))\n"),
     ("AiSendTeamHeroesToRoshan", "if isTeamOne then\nset SinglePlayerForce=TeamOneForce\n",
      "if AiPlanBlockRoshan(isTeamOne)then\nreturn\nendif\nif isTeamOne then\nset SinglePlayerForce=TeamOneForce\n"),
+    # X13: during a team fight the coordinator (pmv/combat.j) overrides each participant's local balance: commit keeps
+    # healthy heroes in (no threat-count retreat, aggressive spell branches open), disengage makes all of them retreat.
+    ("EvaluateHeroSurroundingThreat", "endif\nreturn threatDetected\n",
+     "endif\nset PlayerLaneRole[320+playerId]=AiFightBalance(playerId,PlayerLaneRole[320+playerId])\nreturn threatDetected\n"),
     # X7: harass mana floor
     ("AiHarassCastByHeroType", 'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n',
      'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n'
@@ -228,7 +232,8 @@ def replace_once(text, old, new, count=1, where="script"):
 
 VARIANTS = {"": "normal", "-autotest": "autotest", "-safe": "safe"}
 BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget"), ("teamplay.j", "SpawnCreepWavesForClearedLanes"),
-          ("strategy_a.j", "SelectLaneForScourgeHero"), ("strategy_b.j", "RunAiMainPeriodicLoop")]   # (pmv/ file, insert before this function)
+          ("strategy_a.j", "SelectLaneForScourgeHero"), ("strategy_b.j", "RunAiMainPeriodicLoop"),
+          ("combat.j", "RunAiMainPeriodicLoop")]   # (pmv/ file, insert before this function)
 
 
 def patch(script, names, build_label, variant):
@@ -392,7 +397,10 @@ EXPERIMENT_NOTES = """| id | change |
 | X8 | team plan: farm in lanes by default; group to push when the team has a numbers or level/item advantage (or late game), spread again when it is gone |
 | X9 | a grouped enemy push (3+ heroes) near our towers: gather at the next tower back, engage together once gathered or at the tower; no lone teleports into a stronger group |
 | X11 | one team plan for ganks, jungling and Roshan (running trips are called off when the plan changes); Scourge Roshan uses its own score |
-| X12 | team strength, top farmer and threat weights count net worth (gold + item cost), not only levels |"""
+| X12 | team strength, top farmer and threat weights count net worth (gold + item cost), not only levels |
+| X13 | team fight coordinator: one call per fight (commit on one focus target / disengage together) |
+| X14 | gank planner: best target, nearest cheap gankers, kill estimate; from 1:30 |
+| X15 | positions 1-5 from hero role + net worth; supports give farm to cores; `-core` / `-support` / `-flex` |"""
 
 
 def git(*args):

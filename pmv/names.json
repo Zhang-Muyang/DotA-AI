@@ -27,6 +27,7 @@
 "AddUnitLife": "P_8",
 "AdvanceLanePushWaypoint": "FBG",
 "AdvanceLaneWaypointTowardBase": "IYG",
+"AiAssignHeroCounterPush": "LXF",
 "AiAssignHeroLanePush": "LWF",
 "AiCastA0L8Skillshot": "VNF",
 "AiCastA0NBAtPredictedIntercept": "JBG",

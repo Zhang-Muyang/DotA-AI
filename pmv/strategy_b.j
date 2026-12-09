@@ -145,6 +145,7 @@ local integer enemyLevels=0
 local integer want=0
 local integer reason=0
 local real ourWorth=0.
+local real pushRatio=1.2
 local real enemyWorth=0.
 local real ourLevelPower=0.
 local real enemyLevelPower=0.
@@ -176,6 +177,10 @@ endloop
 if ourCount==0 then
 return
 endif
+call AiPosUpdate(side)
+if AiExpOn(15,side*6+1)and AiPosEarlyLineup[side]and not AiPosEarlyLineup[1-side]and ElapsedGameSeconds>=900. then
+set pushRatio=1.
+endif
 set AiPlanEnemyAvgLevel[side]=enemyLevels/IMaxBJ(enemyCount,1)
 if AiExpOn(12,side*6+1)and(ourPower>=enemyPower*1.2)!=(ourLevelPower>=enemyLevelPower*1.2)then
 call AiExpHit(12,side*6+1)
@@ -184,7 +189,7 @@ if ElapsedGameSeconds>=480. or ourLevels>=8*ourCount then
 if ourAlive>=3 and enemyAlive<=ourAlive-2 then
 set want=1
 set reason=2
-elseif ourAlive>=enemyAlive and ourPower>=enemyPower*1.2 then
+elseif ourAlive>=enemyAlive and ourPower>=enemyPower*pushRatio then
 set want=1
 set reason=1
 elseif ElapsedGameSeconds>=2100. and ourAlive>=enemyAlive and ourPower>=enemyPower*.9 then
@@ -365,6 +370,9 @@ set v=null
 set rally=null
 endfunction
 function AiPlanAllowGank takes integer side returns boolean
+if AiExpOn(14,side*6+1)then
+return false
+endif
 if AiExpOn(11,side*6+1)and AiPlanMode[side]!=0 then
 call AiExpHit(11,side*6+1)
 return false
@@ -373,6 +381,9 @@ return true
 endfunction
 function AiPlanJungleOk takes integer playerId returns boolean
 local integer side=AiExpTeam(playerId)
+if AiExpOn(15,playerId)and AiPos[playerId]>=4 and ElapsedGameSeconds<1500. then
+return false
+endif
 if not AiExpOn(11,playerId)or AiPlanMode[side]==0 then
 return true
 endif
