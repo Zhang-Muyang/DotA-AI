@@ -11,7 +11,7 @@ constant integer AiTelEventCap=2500
 constant real AiTelSnapshotInterval=30.
 constant real AiTelFlushInterval=60.
 constant real AiTelMaxGameSeconds=3600.
-constant integer AiExpMaxId=21
+constant integer AiExpMaxId=22
 constant real AiHarassManaFloor=35.
 boolean AiTelEnabled=false
 boolean AiTelGameOver=false
@@ -126,3 +126,7 @@ real array AiTpBusyUntil
 unit AiTpHero=null
 unit AiTpDest=null
 real array AiLhArmedAt
+boolean array AiPressSafe
+boolean array AiSiegeOn
+unit array AiSiegeTarget
+real array AiSiegeOrderAt

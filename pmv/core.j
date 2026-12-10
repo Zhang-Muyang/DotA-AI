@@ -5,7 +5,7 @@ endif
 return 0
 endfunction
 function AiExpIsKnown takes integer expId returns boolean
-return expId==1 or expId==2 or expId==4 or expId==6 or expId==7 or expId==8 or expId==9 or expId==11 or expId==12 or expId==13 or expId==14 or expId==15 or expId==16 or expId==17 or expId==18 or expId==19 or expId==20 or expId==21
+return expId==1 or expId==2 or expId==4 or expId==6 or expId==7 or expId==8 or expId==9 or expId==11 or expId==12 or expId==13 or expId==14 or expId==15 or expId==16 or expId==17 or expId==18 or expId==19 or expId==20 or expId==21 or expId==22
 endfunction
 function AiExpName takes integer expId returns string
 if expId==1 then
@@ -44,6 +44,8 @@ elseif expId==20 then
 return "X20 press an advantage: push"
 elseif expId==21 then
 return "X21 teleport instead of long walks"
+elseif expId==22 then
+return "X22 siege: take buildings when pushing"
 endif
 return "?"
 endfunction
@@ -289,7 +291,7 @@ call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"|cffffcc00"+AiExpName(expId)+
 endif
 set expId=expId+1
 endloop
-call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|8|9|11-21|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
+call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|8|9|11-22|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
 endfunction
 function AiExpCommand takes nothing returns boolean
 local string text=StringCase(GetEventPlayerChatString(),false)
@@ -311,7 +313,7 @@ set firstId=S2I(target)
 set lastId=firstId
 endif
 if(mode!="on" and mode!="off")or(target!="all" and not AiExpIsKnown(firstId))then
-call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|8|9|11-21|all> <on|off> [s|c]")
+call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|8|9|11-22|all> <on|off> [s|c]")
 return false
 endif
 set expId=firstId

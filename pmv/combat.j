@@ -858,8 +858,6 @@ call AiGankUpdate(0)
 call AiGankUpdate(1)
 call AiSafeUpdate(0)
 call AiSafeUpdate(1)
-call AiSmokeBuy(0)
-call AiSmokeBuy(1)
 endif
 endfunction
 function AiCombatInit takes nothing returns nothing

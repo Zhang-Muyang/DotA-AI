@@ -130,7 +130,8 @@ EDITS = [
     # timer that attacks when the creep's predicted HP at impact drops to the hero's damage; off = original rule
     ("AiLastHitOrDenyLowHealthTarget", "local unit heroUnit=null\n", "local unit heroUnit=null\nlocal real lastHitPct=25.\n"),
     ("AiLastHitOrDenyLowHealthTarget", "set heroUnit=GetEnumUnit()\n",
-     "set heroUnit=GetEnumUnit()\nif AiExpOn(6,playerId)then\nset lastHitPct=50.\nendif\n"),
+     "set heroUnit=GetEnumUnit()\nif AiSiegeOn[playerId]then\nset heroUnit=null\nreturn false\nendif\n"
+     "if AiExpOn(6,playerId)then\nset lastHitPct=50.\nendif\n"),
     ("AiLastHitOrDenyLowHealthTarget", "GetUnitState(enumUnit,UNIT_STATE_LIFE)<150.",
      "GetUnitState(enumUnit,UNIT_STATE_LIFE)<AiLhWindow(heroUnit,enumUnit,playerId)", 2),
     ("AiLastHitOrDenyLowHealthTarget", "GetUnitLifePercent(enumUnit)<25.", "GetUnitLifePercent(enumUnit)<lastHitPct", 2),
@@ -212,9 +213,15 @@ EDITS = [
     # The base function is not in the readable script, so its locals keep their PMV names (GSG hero, O5 player, kl angle).
     ("EnumAiHeroLaneKiteOrEngage",
      "set kl=GetRandomReal(.0,360.)*bj_DEGTORAD\ncall IssuePointOrderById(GSG,851986,GetUnitX(GSG)+GetRandomReal(50.,90.)*Cos(kl),GetUnitY(GSG)+GetRandomReal(50.,90.)*Sin(kl))\n",
-     "if AiExpOn(19,O5)then\ncall IssueImmediateOrderById(GSG,851993)\n"
+     "if AiExpOn(19,O5)and not AiSiegeOn[O5]then\ncall IssueImmediateOrderById(GSG,851993)\n"
      "set AiPlayerTimeThreshold[496+O5]=RMaxBJ(AiPlayerTimeThreshold[496+O5],ElapsedGameSeconds+2.)\ncall AiExpHit(19,O5)\nelse\n"
      "set kl=GetRandomReal(.0,360.)*bj_DEGTORAD\ncall IssuePointOrderById(GSG,851986,GetUnitX(GSG)+GetRandomReal(50.,90.)*Cos(kl),GetUnitY(GSG)+GetRandomReal(50.,90.)*Sin(kl))\nendif\n"),
+    # X22: during a group push (or with every enemy hero dead) and no enemy hero within 1600, a hero above 25% HP and
+    # 250 HP is not "low HP or mana" (the base check sends heroes below 8% mana home, e.g. Sven with lifesteal mid-push).
+    # The base function's parameter keeps its PMV name `it`.
+    ("IsHeroLowHealthOrMana", "return((IsUnitType(it,UNIT_TYPE_HERO))",
+     "if AiPressSafe[GetPlayerId(GetOwningPlayer(it))]and it==TrackedSideUnit[GetPlayerId(GetOwningPlayer(it))]then\nreturn false\nendif\n"
+     "return((IsUnitType(it,UNIT_TYPE_HERO))"),
     # X7: harass mana floor
     ("AiHarassCastByHeroType", 'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n',
      'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n'
@@ -453,14 +460,15 @@ EXPERIMENT_NOTES = """| id | change |
 | X11 | one team plan for ganks, jungling and Roshan (running trips are called off when the plan changes); Scourge Roshan uses its own score |
 | X12 | team strength, top farmer and threat weights count net worth (gold + item cost), not only levels |
 | X13 | team fight coordinator: one call per fight (commit on one focus target / disengage together) |
-| X14 | gank planner: best target, nearest cheap gankers, needs a disable or big burst, counts unseen enemies, smoke, calls off failed ganks |
+| X14 | gank planner: best target, nearest cheap gankers, needs a disable or big burst, counts unseen enemies, smoke, calls off failed ganks (no smoke purchases) |
 | X15 | positions 1-5 from hero role + net worth; supports give farm to cores; `-core` / `-support` / `-flex` |
 | X16 | while farming, AI leave a human ally's lane (and its last hits) to the human; pushes and fights unchanged |
 | X17 | disable first on the focus / gank target; AoE ultimates held until they can catch 2+ heroes |
 | X18 | (off by default) remember where enemies were last seen; fall back to the tower when unseen enemies could gank |
 | X19 | no idle pacing: hold position instead of the base AI's random steps while laning |
 | X20 | press an advantage: group push when an enemy hero is dead for 20+ s more, or on a 15% net worth lead |
-| X21 | teleport instead of long walks (lane changes, defence, fountain to lane) |"""
+| X21 | teleport instead of long walks (lane changes, defence, fountain to lane) |
+| X22 | siege: in a group push no last hits, attack the nearest enemy building with creep cover, do not go home for low mana when no enemy is near |"""
 
 
 def git(*args):

@@ -118,7 +118,7 @@ local integer lane=AiPlanGroupLane(side)
 local integer playerId=side*6+1
 loop
 exitwhen playerId>side*6+5
-if AiPlanMovable(playerId)and AiPlanCarryJoins(side,playerId)then
+if AiPlanMovable(playerId)and AiPlanCarryJoins(side,playerId)and not(AiSiegeOn[playerId]and AiSiegeTarget[playerId]!=null)then
 call AiPlanMoveHero(playerId,side,lane)
 elseif PlayerLaneRole[playerId]==10 and AiExpOn(11,playerId)and AiPlanCarryJoins(side,playerId)then
 set AiPlayerTimeThreshold[432+playerId]=0.
@@ -717,6 +717,92 @@ set playerId=playerId+1
 endloop
 set u=null
 endfunction
+function AiEnemyHeroWithin takes integer side,real x,real y,real radius returns boolean
+local integer e=7-side*6
+loop
+exitwhen e>11-side*6
+if AiPlanHeroAlive(e)and IsUnitVisible(TrackedSideUnit[e],AiPlanBasePlayer(side))and IsUnitInRangeXY(TrackedSideUnit[e],x,y,radius)then
+return true
+endif
+set e=e+1
+endloop
+return false
+endfunction
+function AiSiegeCreeps takes unit building,integer side returns integer
+local unit v
+local integer count=0
+call GroupClear(AiX9Group)
+call GroupEnumUnitsInRange(AiX9Group,GetUnitX(building),GetUnitY(building),650.,null)
+loop
+set v=FirstOfGroup(AiX9Group)
+exitwhen v==null
+call GroupRemoveUnit(AiX9Group,v)
+if GetOwningPlayer(v)==AiPlanBasePlayer(side)and GetWidgetLife(v)>.405 and not IsUnitType(v,UNIT_TYPE_STRUCTURE)and not IsUnitType(v,UNIT_TYPE_HERO)then
+set count=count+1
+endif
+endloop
+return count
+endfunction
+function AiSiegeBuilding takes unit u,integer side returns unit
+local unit v
+local unit best=null
+local real bestDistance=1000.
+call GroupClear(AiX9Group)
+call GroupEnumUnitsInRange(AiX9Group,GetUnitX(u),GetUnitY(u),1000.,null)
+loop
+set v=FirstOfGroup(AiX9Group)
+exitwhen v==null
+call GroupRemoveUnit(AiX9Group,v)
+if IsUnitType(v,UNIT_TYPE_STRUCTURE)and GetOwningPlayer(v)==AiPlanBasePlayer(1-side)and GetWidgetLife(v)>.405 and GetUnitAbilityLevel(v,'Avul')==0 and DistanceBetweenWidgets(u,v)<bestDistance then
+set best=v
+set bestDistance=DistanceBetweenWidgets(u,v)
+endif
+endloop
+return best
+endfunction
+function AiSiegeUpdate takes integer side returns nothing
+local integer playerId=side*6+1
+local integer enemyAlive=0
+local integer e=7-side*6
+local unit u
+local unit building
+loop
+exitwhen e>11-side*6
+if AiPlanHeroAlive(e)then
+set enemyAlive=enemyAlive+1
+endif
+set e=e+1
+endloop
+loop
+exitwhen playerId>side*6+5
+set u=TrackedSideUnit[playerId]
+set AiPressSafe[playerId]=false
+set AiSiegeOn[playerId]=false
+set building=null
+if AiExpOn(22,playerId)and AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and(AiPlanMode[side]==1 or enemyAlive==0)and not AiFightIn[playerId]and not AiDefHeld[playerId]and(PlayerLaneRole[playerId]==1 or PlayerLaneRole[playerId]==9)and not AiEnemyHeroWithin(side,GetUnitX(u),GetUnitY(u),1600.)then
+set AiSiegeOn[playerId]=true
+set AiPressSafe[playerId]=GetUnitLifePercent(u)>=25. and GetWidgetLife(u)>=250.
+set building=AiSiegeBuilding(u,side)
+if building!=null and AiPressSafe[playerId]and(not IsUnitType(building,UNIT_TYPE_RANGED_ATTACKER)or AiSiegeCreeps(building,side)>=2 or(GetUnitLifePercent(u)>=60. and GetHeroLevel(u)>=11))then
+set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerId],ElapsedGameSeconds+1.2)
+if GetUnitCurrentOrder(u)<852000 and(GetUnitCurrentOrder(u)!=851983 or AiSiegeTarget[playerId]!=building)and ElapsedGameSeconds>=AiSiegeOrderAt[playerId]then
+set AiSiegeOrderAt[playerId]=ElapsedGameSeconds+1.
+set AiSiegeTarget[playerId]=building
+call IssueTargetOrderById(u,851983,building)
+call AiExpHit(22,playerId)
+endif
+else
+set building=null
+endif
+endif
+if building==null then
+set AiSiegeTarget[playerId]=null
+endif
+set playerId=playerId+1
+endloop
+set u=null
+set building=null
+endfunction
 function AiPlanCollectTowers takes integer side returns nothing
 local unit u
 call GroupClear(AiX9Group)
@@ -749,6 +835,8 @@ call AiHumanLaneUpdate(0)
 call AiHumanLaneUpdate(1)
 call AiTpUpdate(0)
 call AiTpUpdate(1)
+call AiSiegeUpdate(0)
+call AiSiegeUpdate(1)
 set AiPlanCounter=AiPlanCounter+1
 if AiPlanCounter>=3 then
 set AiPlanCounter=0
