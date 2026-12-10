@@ -39,6 +39,9 @@ endfunction
 function AiPlanMoveHero takes integer playerId,integer side,integer lane returns nothing
 local integer countBase='p'+side*6
 local integer oldLane=PlayerLaneRole[64+playerId]
+if AiPlanMode[side]==0 then
+set lane=AiLaneAvoid(playerId,lane)
+endif
 if oldLane==lane then
 return
 endif
@@ -423,6 +426,74 @@ return true
 endif
 return false
 endfunction
+function AiHumanLaneOf takes unit u returns integer
+local integer i=11
+local integer lane=-1
+local real best=1400.
+loop
+exitwhen i>58
+if CandidateUnitByIndex[i]!=null and DistanceBetweenWidgets(u,CandidateUnitByIndex[i])<best then
+set best=DistanceBetweenWidgets(u,CandidateUnitByIndex[i])
+set lane=i/20
+endif
+set i=i+1
+if i==18 then
+set i=31
+elseif i==39 then
+set i=51
+endif
+endloop
+return lane
+endfunction
+function AiHumanLaneUpdate takes integer side returns nothing
+local integer playerId=side*6+1
+local integer lane
+local integer other
+local unit u
+if not AiExpOn(16,side*6+1)then
+return
+endif
+loop
+exitwhen playerId>side*6+5
+set u=TrackedSideUnit[playerId]
+if u!=null and GetPlayerController(Player(playerId))==MAP_CONTROL_USER and GetWidgetLife(u)>.405 and not IsUnitInRange(u,AiPlanBaseUnit(side),4000.)then
+set lane=AiHumanLaneOf(u)
+if lane!=AiHumanCand[playerId]then
+set AiHumanCand[playerId]=lane
+set AiHumanCandSince[playerId]=ElapsedGameSeconds
+elseif lane>=0 and ElapsedGameSeconds>=AiHumanCandSince[playerId]+8. then
+if AiHumanLane[playerId]!=lane or AiHumanLaneSeen[playerId]<=0. then
+set AiHumanLane[playerId]=lane
+call AiTelEvent("L"+AiTelTime()+" s="+I2S(side)+" p="+I2S(playerId)+" l="+I2S(lane))
+endif
+set AiHumanLaneSeen[playerId]=ElapsedGameSeconds
+if AiHumanShown[playerId]!=lane+1 and AiPosOverride[playerId]>=0 then
+set AiHumanShown[playerId]=lane+1
+call DisplayTimedTextToPlayer(Player(playerId),0,0,8.,"|cff66ccffAI team:|r we leave the "+AiPlanLaneName(lane)+" lane to you while farming (-support to share it)")
+endif
+endif
+endif
+set playerId=playerId+1
+endloop
+if AiPlanMode[side]!=0 then
+set u=null
+return
+endif
+set playerId=side*6+1
+loop
+exitwhen playerId>side*6+5
+set u=TrackedSideUnit[playerId]
+if AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and(PlayerLaneRole[playerId]==1 or(PlayerLaneRole[playerId]==9 and PlayerLaneRole[272+playerId]==0))and AiPrimaryTargetUnit[playerId]==null and not AiDefHeld[playerId]and not AiFightIn[playerId]and AiLaneReserved(side,PlayerLaneRole[64+playerId])then
+set other=AiLaneAvoid(playerId,PlayerLaneRole[64+playerId])
+if other!=PlayerLaneRole[64+playerId]then
+call AiTelEvent("L"+AiTelTime()+" s="+I2S(side)+" p="+I2S(playerId)+" mv="+I2S(other))
+call AiPlanMoveHero(playerId,side,other)
+endif
+endif
+set playerId=playerId+1
+endloop
+set u=null
+endfunction
 function AiPlanCollectTowers takes integer side returns nothing
 local unit u
 call GroupClear(AiX9Group)
@@ -451,6 +522,8 @@ call AiDefUpdate(0)
 call AiDefUpdate(1)
 call AiPlanRevoke(0)
 call AiPlanRevoke(1)
+call AiHumanLaneUpdate(0)
+call AiHumanLaneUpdate(1)
 set AiPlanCounter=AiPlanCounter+1
 if AiPlanCounter>=3 then
 set AiPlanCounter=0

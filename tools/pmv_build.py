@@ -189,6 +189,11 @@ EDITS = [
     # healthy heroes in (no threat-count retreat, aggressive spell branches open), disengage makes all of them retreat.
     ("EvaluateHeroSurroundingThreat", "endif\nreturn threatDetected\n",
      "endif\nset PlayerLaneRole[320+playerId]=AiFightBalance(playerId,PlayerLaneRole[320+playerId])\nreturn threatDetected\n"),
+    # X16: while the team farms, the base lane choice never sends an AI hero into a lane a human ally farms
+    ("SelectLaneForScourgeHero", "if(laneChoice>=3)then\nset laneChoice=PlayerLaneRole[64+playerId]\nif(laneChoice>=3)then\nset laneChoice=GetRandomInt(0,2)\nendif\nendif\nreturn laneChoice\n",
+     "if(laneChoice>=3)then\nset laneChoice=PlayerLaneRole[64+playerId]\nif(laneChoice>=3)then\nset laneChoice=GetRandomInt(0,2)\nendif\nendif\nset laneChoice=AiLaneAvoid(playerId,laneChoice)\nreturn laneChoice\n"),
+    ("SelectLaneForSentinelHero", "if(laneChoice>=3)then\nset laneChoice=PlayerLaneRole[64+playerId]\nif(laneChoice>=3)then\nset laneChoice=GetRandomInt(0,2)\nendif\nendif\nreturn laneChoice\n",
+     "if(laneChoice>=3)then\nset laneChoice=PlayerLaneRole[64+playerId]\nif(laneChoice>=3)then\nset laneChoice=GetRandomInt(0,2)\nendif\nendif\nset laneChoice=AiLaneAvoid(playerId,laneChoice)\nreturn laneChoice\n"),
     # X7: harass mana floor
     ("AiHarassCastByHeroType", 'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n',
      'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n'
@@ -400,7 +405,8 @@ EXPERIMENT_NOTES = """| id | change |
 | X12 | team strength, top farmer and threat weights count net worth (gold + item cost), not only levels |
 | X13 | team fight coordinator: one call per fight (commit on one focus target / disengage together) |
 | X14 | gank planner: best target, nearest cheap gankers, kill estimate; from 1:30 |
-| X15 | positions 1-5 from hero role + net worth; supports give farm to cores; `-core` / `-support` / `-flex` |"""
+| X15 | positions 1-5 from hero role + net worth; supports give farm to cores; `-core` / `-support` / `-flex` |
+| X16 | while farming, AI leave a human ally's lane (and its last hits) to the human; pushes and fights unchanged |"""
 
 
 def git(*args):

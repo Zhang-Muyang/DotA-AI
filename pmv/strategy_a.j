@@ -171,6 +171,72 @@ set AiPosAnnounced[side]=true
 call AiPosAnnounce(side)
 endif
 endfunction
+function AiLaneReserved takes integer side,integer lane returns boolean
+local integer playerId=side*6+1
+if not AiExpOn(16,side*6+1)or AiPlanMode[side]!=0 then
+return false
+endif
+loop
+exitwhen playerId>side*6+5
+if AiHumanLaneSeen[playerId]>0. and AiHumanLane[playerId]==lane and(ElapsedGameSeconds<AiHumanLaneSeen[playerId]+90. or GetWidgetLife(TrackedSideUnit[playerId])<=.405)and AiPosOverride[playerId]>=0 and GetPlayerController(Player(playerId))==MAP_CONTROL_USER then
+return true
+endif
+set playerId=playerId+1
+endloop
+return false
+endfunction
+function AiLaneOpen takes integer lane returns boolean
+return(lane==0 and not LaneSpawnDisabledLane0)or(lane==1 and not LaneSpawnDisabledLane1)or(lane==2 and not LaneSpawnDisabledLane2)
+endfunction
+function AiLaneAvoid takes integer playerId,integer lane returns integer
+local integer side=AiExpTeam(playerId)
+local integer other=0
+local integer best=-1
+local integer score
+local integer bestScore=0
+if lane<0 or lane>2 or GetPlayerController(Player(playerId))!=MAP_CONTROL_COMPUTER or not AiLaneReserved(side,lane)then
+return lane
+endif
+loop
+exitwhen other>2
+if other!=lane and AiLaneOpen(other)and not AiLaneReserved(side,other)then
+set score=AiSelectionCountData['p'+side*6+other]
+if other==0 then
+set score=score+1
+endif
+if best<0 or score<bestScore then
+set best=other
+set bestScore=score
+endif
+endif
+set other=other+1
+endloop
+if best<0 then
+return lane
+endif
+call AiExpHit(16,playerId)
+return best
+endfunction
+function AiHumanYield takes integer playerId,unit targetUnit returns boolean
+local integer side=AiExpTeam(playerId)
+local integer other=side*6+1
+local unit u
+if not AiExpOn(16,playerId)or AiPlanMode[side]!=0 or not IsUnitEnemy(targetUnit,Player(playerId))then
+return false
+endif
+loop
+exitwhen other>side*6+5
+set u=TrackedSideUnit[other]
+if u!=null and GetPlayerController(Player(other))==MAP_CONTROL_USER and AiPosOverride[other]>=0 and GetWidgetLife(u)>.405 and not IsHeroLowHealthOrMana(u)and IsUnitInRange(u,targetUnit,GetHeroAttackRange(u)+350.)then
+set u=null
+call AiExpHit(16,playerId)
+return true
+endif
+set other=other+1
+endloop
+set u=null
+return false
+endfunction
 function AiPosYield takes integer playerId,unit targetUnit returns boolean
 local integer other=AiExpTeam(playerId)*6+1
 if not AiExpOn(15,playerId)or AiPos[playerId]<4 or ElapsedGameSeconds>=1800. or not IsUnitEnemy(targetUnit,Player(playerId))then

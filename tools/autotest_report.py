@@ -22,7 +22,8 @@ EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 
                6: "X6 timed last-hit", 7: "X7 harass mana floor", 8: "X8 team plan: farm or group",
                9: "X9 regroup before defending", 11: "X11 one team plan for all",
                12: "X12 strength counts net worth", 13: "X13 team fight: commit or disengage, focus",
-               14: "X14 gank planner", 15: "X15 positions 1-5 (carry first)"}
+               14: "X14 gank planner", 15: "X15 positions 1-5 (carry first)",
+               16: "X16 leave a human's lane alone"}
 PLAN_MODES = {0: "farm", 1: "group push", 2: "defend"}
 PLAN_WHY = {1: "strength lead", 2: "numbers lead", 3: "late game", 7: "enemy push"}
 AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}
