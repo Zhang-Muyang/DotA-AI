@@ -36,13 +36,67 @@ return CandidateUnitByIndex[159-SideShopSelectionB]
 endif
 return CandidateUnitByIndex['u'-MenuSelectionIndexA]
 endfunction
+function AiTpRun takes nothing returns nothing
+local unit u=AiTpHero
+local unit dest=AiTpDest
+local integer playerId=GetPlayerId(GetOwningPlayer(u))
+set AiTpBusyUntil[playerId]=ElapsedGameSeconds+5.
+if AiX9Teleport(u,dest)then
+call AiExpHit(21,playerId)
+call AiTelEvent("P"+AiTelTime()+" s="+I2S(AiExpTeam(playerId))+" p="+I2S(playerId)+" st="+I2S(PlayerLaneRole[playerId]))
+else
+set AiTpBusyUntil[playerId]=0.
+endif
+set u=null
+set dest=null
+endfunction
+function AiTpStart takes unit u,unit dest returns nothing
+set AiTpHero=u
+set AiTpDest=dest
+call ExecuteFunc("AiTpRun")
+set AiTpHero=null
+set AiTpDest=null
+endfunction
+function AiTpBusy takes integer playerId returns boolean
+return ElapsedGameSeconds<AiTpBusyUntil[playerId]and GetUnitCurrentOrder(TrackedSideUnit[playerId])>=852000
+endfunction
+function AiTpToward takes integer playerId,real x,real y returns boolean
+local unit u=TrackedSideUnit[playerId]
+local integer side=AiExpTeam(playerId)
+local unit best=null
+local real bestDistance=99999.
+local real d
+local integer i=0
+local boolean done=false
+if AiExpOn(21,playerId)and ElapsedGameSeconds>=AiTpNext[playerId]and AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and not IsHeroLowHealthOrMana(u)then
+loop
+exitwhen i>=AiTowerCount[side]
+if GetWidgetLife(AiTower[side*24+i])>.405 then
+set d=SquareRoot((GetUnitX(AiTower[side*24+i])-x)*(GetUnitX(AiTower[side*24+i])-x)+(GetUnitY(AiTower[side*24+i])-y)*(GetUnitY(AiTower[side*24+i])-y))
+if d<bestDistance then
+set best=AiTower[side*24+i]
+set bestDistance=d
+endif
+endif
+set i=i+1
+endloop
+if best!=null and SquareRoot((GetUnitX(u)-x)*(GetUnitX(u)-x)+(GetUnitY(u)-y)*(GetUnitY(u)-y))-bestDistance>4000. then
+set AiTpNext[playerId]=ElapsedGameSeconds+15.
+call AiTpStart(u,best)
+set done=ElapsedGameSeconds<AiTpBusyUntil[playerId]
+endif
+endif
+set u=null
+set best=null
+return done
+endfunction
 function AiPlanMoveHero takes integer playerId,integer side,integer lane returns nothing
 local integer countBase='p'+side*6
 local integer oldLane=PlayerLaneRole[64+playerId]
 if AiPlanMode[side]==0 then
 set lane=AiLaneAvoid(playerId,lane)
 endif
-if oldLane==lane then
+if oldLane==lane or AiTpBusy(playerId)then
 return
 endif
 if oldLane>=0 and oldLane<=2 then
@@ -51,6 +105,7 @@ endif
 set AiSelectionCountData[countBase+lane]=AiSelectionCountData[countBase+lane]+1
 set PlayerLaneRole[64+playerId]=lane
 call AiAssignHeroLanePush(TrackedSideUnit[playerId],AiPlanLaneTarget(side,lane))
+call AiTpToward(playerId,GetUnitX(AiPlanLaneTarget(side,lane)),GetUnitY(AiPlanLaneTarget(side,lane)))
 endfunction
 function AiPlanMovable takes integer playerId returns boolean
 local unit u=TrackedSideUnit[playerId]
@@ -114,7 +169,7 @@ endif
 if mode==1 then
 set text="group up and push "+AiPlanLaneName(AiPlanGroupLane(side))
 elseif mode==2 then
-set text="enemy group at our towers: gather, then fight together"
+set text="enemy push: defending the tower with the heroes that can get there"
 endif
 loop
 exitwhen playerId>side*6+5
@@ -152,6 +207,7 @@ local real pushRatio=1.2
 local real enemyWorth=0.
 local real ourLevelPower=0.
 local real enemyLevelPower=0.
+local integer enemyDeadLong=0
 loop
 exitwhen playerId>11
 if playerId!=6 and TrackedSideUnit[playerId]!=null then
@@ -172,6 +228,8 @@ if AiPlanHeroAlive(playerId)then
 set enemyAlive=enemyAlive+1
 set enemyPower=enemyPower+AiPlanPower(playerId,side)
 set enemyLevelPower=enemyLevelPower+GetHeroLevel(TrackedSideUnit[playerId])+3.
+elseif TimerGetRemaining(PlayerRespawnTimer[playerId])>=20. then
+set enemyDeadLong=enemyDeadLong+1
 endif
 endif
 endif
@@ -200,11 +258,23 @@ set want=1
 set reason=3
 endif
 endif
+if want==0 and AiExpOn(20,side*6+1)and ElapsedGameSeconds>=300. then
+if enemyDeadLong>=1 and ourAlive>=2 and ourAlive>=enemyAlive+1 then
+set want=1
+set reason=4
+elseif ElapsedGameSeconds>=360. and ourAlive>=enemyAlive and ourWorth>=enemyWorth*1.15 and ourWorth>=enemyWorth+1500. then
+set want=1
+set reason=5
+endif
+if want==1 then
+call AiExpHit(20,side*6+1)
+endif
+endif
 if want==0 and AiPlanMode[side]==1 and ElapsedGameSeconds<AiPlanSince[side]+40. and ourAlive>=enemyAlive and ourPower>=enemyPower*.95 then
 set want=1
 set reason=AiPlanReason[side]
 endif
-if AiDefActive[side]then
+if AiDefActive[side]and not(AiExpOn(9,side*6+1)and AiDefConcede[side])then
 set want=2
 set reason=7
 endif
@@ -264,6 +334,86 @@ call IssuePointOrderById(TrackedSideUnit[playerId],851983,AiDefX[side],AiDefY[si
 endif
 endif
 endfunction
+function AiTowerTier takes unit u returns integer
+local integer typeId=GetUnitTypeId(u)
+if typeId=='e00R' or typeId=='u00M' then
+return 1
+elseif typeId=='e011' or typeId=='u00D' then
+return 2
+endif
+return 3
+endfunction
+function AiDefTowerPower takes integer side,real x,real y returns real
+local integer i=0
+loop
+exitwhen i>=AiTowerCount[side]
+if GetWidgetLife(AiTower[side*24+i])>.405 and IsUnitInRangeXY(AiTower[side*24+i],x,y,900.)then
+return 15.
+endif
+set i=i+1
+endloop
+return 0.
+endfunction
+function AiDefFindTarget takes integer side returns unit
+local unit best=null
+local real bestDistance=2600.
+local real d
+local integer i=0
+local unit tower
+loop
+exitwhen i>=AiTowerCount[side]
+set tower=AiTower[side*24+i]
+if GetWidgetLife(tower)>.405 then
+set d=SquareRoot((AiDefX[side]-GetUnitX(tower))*(AiDefX[side]-GetUnitX(tower))+(AiDefY[side]-GetUnitY(tower))*(AiDefY[side]-GetUnitY(tower)))
+if d<bestDistance and(d<1900. or AiTowerTier(tower)>=3)and(d<1100. or AiTowerTier(tower)>1 or ElapsedGameSeconds>=420.)then
+set best=tower
+set bestDistance=d
+endif
+endif
+set i=i+1
+endloop
+if best==null and IsUnitInRangeXY(AiPlanBaseUnit(side),AiDefX[side],AiDefY[side],4500.)then
+set best=AiPlanBaseUnit(side)
+endif
+set tower=null
+return best
+endfunction
+function AiDefCandidate takes integer playerId returns boolean
+return AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and AiExpOn(9,playerId)and not IsHeroLowHealthOrMana(TrackedSideUnit[playerId])
+endfunction
+function AiDefEta takes integer playerId,unit rally returns real
+local unit u=TrackedSideUnit[playerId]
+local real eta=DistanceBetweenWidgets(u,rally)/RMaxBJ(GetUnitMoveSpeed(u),200.)
+if AiExpOn(21,playerId)and ElapsedGameSeconds>=AiTpNext[playerId]and eta>12. then
+set eta=12.
+endif
+set u=null
+return eta
+endfunction
+function AiDefPoke takes integer playerId,integer side returns nothing
+local unit u=TrackedSideUnit[playerId]
+local unit best=null
+local real bestDistance=600.
+local integer e=7-side*6
+loop
+exitwhen e>11-side*6
+if AiPlanHeroAlive(e)and IsUnitVisible(TrackedSideUnit[e],AiPlanBasePlayer(side))and DistanceBetweenWidgets(u,TrackedSideUnit[e])<bestDistance and IsUnitInRange(TrackedSideUnit[e],AiDefTarget[side],1200.)then
+set best=TrackedSideUnit[e]
+set bestDistance=DistanceBetweenWidgets(u,best)
+endif
+set e=e+1
+endloop
+if best!=null then
+set AiDefPokeAt[playerId]=ElapsedGameSeconds+3.
+set AiPokeCaster=u
+set AiPokeTarget=best
+call ExecuteFunc("AiPokeRun")
+set AiPokeCaster=null
+set AiPokeTarget=null
+endif
+set u=null
+set best=null
+endfunction
 function AiDefUpdate takes integer side returns nothing
 local player basePlayer=AiPlanBasePlayer(side)
 local integer e=7-side*6
@@ -271,6 +421,7 @@ local integer f
 local unit u
 local unit v
 local unit rally
+local unit building=null
 local integer count
 local real power
 local real sx
@@ -278,9 +429,15 @@ local real sy
 local integer bestCount=0
 local real bestPower=0.
 local integer playerId
-local real gatheredPower
+local real gatheredPower=0.
+local real towerPower
+local real availablePower=0.
+local real committed=0.
 local boolean engage
 local boolean seenNow=false
+local integer pick
+local real pickEta
+local integer round=0
 loop
 exitwhen e>11-side*6
 set u=TrackedSideUnit[e]
@@ -310,44 +467,93 @@ endif
 endif
 set e=e+1
 endloop
-if bestCount>=3 and AiDefNearOwnStructure(side)then
-if not AiDefActive[side]then
-set AiDefActive[side]=true
-call AiTelEvent("R"+AiTelTime()+" s="+I2S(side)+" r=start n="+I2S(bestCount)+" x="+I2S(R2I(AiDefX[side]))+" y="+I2S(R2I(AiDefY[side])))
+if bestCount>=2 then
+set building=AiDefFindTarget(side)
 endif
+if building!=null and(bestCount>=3 or AiTowerTier(building)>=3)then
+if not AiDefActive[side]or AiDefTarget[side]!=building then
+call AiTelEvent("R"+AiTelTime()+" s="+I2S(side)+" r=start n="+I2S(bestCount)+" tier="+I2S(AiTowerTier(building))+" x="+I2S(R2I(AiDefX[side]))+" y="+I2S(R2I(AiDefY[side])))
+endif
+set AiDefActive[side]=true
+set AiDefTarget[side]=building
+set AiDefTier[side]=AiTowerTier(building)
 set AiDefSeen[side]=ElapsedGameSeconds
 set seenNow=true
 set AiDefEnemyPower[side]=bestPower
 elseif AiDefActive[side]and ElapsedGameSeconds-AiDefSeen[side]>6. then
 set AiDefActive[side]=false
+set AiDefConcede[side]=false
 set playerId=side*6+1
 loop
 exitwhen playerId>side*6+5
+set AiDefResp[playerId]=false
 call AiDefRelease(playerId,false,side)
 set playerId=playerId+1
 endloop
 call AiTelEvent("R"+AiTelTime()+" s="+I2S(side)+" r=end")
 endif
 if AiDefActive[side]and seenNow then
+set building=AiDefTarget[side]
+if AiDefTier[side]>=3 or GetUnitLifePercent(building)>=30. then
+set rally=building
+else
 set rally=AiDefFindRally(side)
-set gatheredPower=0.
+endif
+set towerPower=AiDefTowerPower(side,GetUnitX(rally),GetUnitY(rally))
 set playerId=side*6+1
 loop
 exitwhen playerId>side*6+5
+set AiDefResp[playerId]=false
+if AiDefCandidate(playerId)then
+set availablePower=availablePower+AiPlanPower(playerId,side)
+endif
 if AiPlanHeroAlive(playerId)and IsUnitInRange(TrackedSideUnit[playerId],rally,1300.)then
 set gatheredPower=gatheredPower+AiPlanPower(playerId,side)
 endif
 set playerId=playerId+1
 endloop
-set engage=gatheredPower>=AiDefEnemyPower[side]*.85 or IsUnitInRangeXY(rally,AiDefX[side],AiDefY[side],1100.)or rally==AiPlanBaseUnit(side)
+if AiDefTier[side]<3 and availablePower+towerPower<AiDefEnemyPower[side]*.6 then
+if not AiDefConcede[side]then
+set AiDefConcede[side]=true
+call AiTelEvent("R"+AiTelTime()+" s="+I2S(side)+" r=concede")
+endif
+else
+set AiDefConcede[side]=false
+loop
+exitwhen round>=5 or(AiDefTier[side]<3 and committed+towerPower>=AiDefEnemyPower[side])
+set pick=-1
+set pickEta=99999.
+set playerId=side*6+1
+loop
+exitwhen playerId>side*6+5
+if AiDefCandidate(playerId)and not AiDefResp[playerId]and AiDefEta(playerId,rally)<pickEta then
+set pick=playerId
+set pickEta=AiDefEta(playerId,rally)
+endif
+set playerId=playerId+1
+endloop
+exitwhen pick<0
+set AiDefResp[pick]=true
+set committed=committed+AiPlanPower(pick,side)
+set round=round+1
+endloop
+endif
+set engage=gatheredPower+towerPower>=AiDefEnemyPower[side]*.9 or(IsUnitInRangeXY(rally,AiDefX[side],AiDefY[side],1100.)and gatheredPower+towerPower>=AiDefEnemyPower[side]*.6)or(AiDefTier[side]>=3 and IsUnitInRangeXY(rally,AiDefX[side],AiDefY[side],1300.))or rally==AiPlanBaseUnit(side)
 set playerId=side*6+1
 loop
 exitwhen playerId>side*6+5
 set u=TrackedSideUnit[playerId]
-if not AiPlanHeroAlive(playerId)or GetPlayerController(Player(playerId))!=MAP_CONTROL_COMPUTER or not AiExpOn(9,playerId)or IsHeroLowHealthOrMana(u)then
+if not AiDefCandidate(playerId)or not AiDefResp[playerId]then
 call AiDefRelease(playerId,false,side)
-elseif IsUnitInRangeXY(u,AiDefX[side],AiDefY[side],900.)or engage then
+elseif AiTpBusy(playerId)then
+set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerId],ElapsedGameSeconds+1.5)
+elseif engage or IsUnitInRangeXY(u,AiDefX[side],AiDefY[side],900.)then
+if AiDefHeld[playerId]then
 call AiDefRelease(playerId,engage,side)
+elseif engage and IsUnitInRangeXY(u,AiDefX[side],AiDefY[side],2000.)and GetUnitCurrentOrder(u)!=851983 and ElapsedGameSeconds>=AiDefPokeAt[playerId]then
+set AiDefPokeAt[playerId]=ElapsedGameSeconds+2.
+call IssuePointOrderById(u,851983,AiDefX[side],AiDefY[side])
+endif
 else
 if not AiDefHeld[playerId]then
 set AiDefHeld[playerId]=true
@@ -356,12 +562,15 @@ endif
 call AiExpHit(9,playerId)
 set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerId],ElapsedGameSeconds+1.5)
 if not IsUnitInRange(u,rally,700.)then
-if not IsUnitInRange(u,rally,5000.)and rally!=AiPlanBaseUnit(side)and ElapsedGameSeconds>=AiDefTpNext[playerId]and not IsUnitInRangeXY(rally,AiDefX[side],AiDefY[side],2000.)then
+if AiTpToward(playerId,GetUnitX(rally),GetUnitY(rally))then
+elseif not IsUnitInRange(u,rally,5000.)and rally!=AiPlanBaseUnit(side)and ElapsedGameSeconds>=AiDefTpNext[playerId]and not AiExpOn(21,playerId)then
 set AiDefTpNext[playerId]=ElapsedGameSeconds+8.
-call AttemptTeleportOrBlinkToTarget(u,rally)
+call AiTpStart(u,rally)
 else
 call IssuePointOrderById(u,851986,GetUnitX(rally),GetUnitY(rally))
 endif
+elseif GetUnitManaPercent(u)>=50. and ElapsedGameSeconds>=AiDefPokeAt[playerId]then
+call AiDefPoke(playerId,side)
 endif
 endif
 set playerId=playerId+1
@@ -371,6 +580,7 @@ set basePlayer=null
 set u=null
 set v=null
 set rally=null
+set building=null
 endfunction
 function AiPlanAllowGank takes integer side returns boolean
 if AiExpOn(14,side*6+1)then
@@ -494,6 +704,19 @@ set playerId=playerId+1
 endloop
 set u=null
 endfunction
+function AiTpUpdate takes integer side returns nothing
+local integer playerId=side*6+1
+local unit u
+loop
+exitwhen playerId>side*6+5
+set u=TrackedSideUnit[playerId]
+if AiExpOn(21,playerId)and ElapsedGameSeconds>=240. and AiPlanHeroAlive(playerId)and PlayerLaneRole[playerId]==1 and AiPrimaryTargetUnit[playerId]==null and not AiDefHeld[playerId]and AiAssignedUnit[playerId]!=null and IsUnitInRange(u,AiPlanBaseUnit(side),1800.)and GetUnitLifePercent(u)>=80. then
+call AiTpToward(playerId,GetUnitX(AiAssignedUnit[playerId]),GetUnitY(AiAssignedUnit[playerId]))
+endif
+set playerId=playerId+1
+endloop
+set u=null
+endfunction
 function AiPlanCollectTowers takes integer side returns nothing
 local unit u
 call GroupClear(AiX9Group)
@@ -524,6 +747,8 @@ call AiPlanRevoke(0)
 call AiPlanRevoke(1)
 call AiHumanLaneUpdate(0)
 call AiHumanLaneUpdate(1)
+call AiTpUpdate(0)
+call AiTpUpdate(1)
 set AiPlanCounter=AiPlanCounter+1
 if AiPlanCounter>=3 then
 set AiPlanCounter=0

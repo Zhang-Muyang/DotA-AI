@@ -11,7 +11,7 @@ constant integer AiTelEventCap=2500
 constant real AiTelSnapshotInterval=30.
 constant real AiTelFlushInterval=60.
 constant real AiTelMaxGameSeconds=3600.
-constant integer AiExpMaxId=18
+constant integer AiExpMaxId=21
 constant real AiHarassManaFloor=35.
 boolean AiTelEnabled=false
 boolean AiTelGameOver=false
@@ -112,3 +112,17 @@ real array AiSafeOrderAt
 real array AiSafeLogAt
 real array AiSafeRearm
 real array AiSmokeNext
+real array AiEarned
+real array AiNwPrev
+unit array AiDefTarget
+integer array AiDefTier
+boolean array AiDefResp
+boolean array AiDefConcede
+real array AiDefPokeAt
+unit AiPokeCaster=null
+unit AiPokeTarget=null
+real array AiTpNext
+real array AiTpBusyUntil
+unit AiTpHero=null
+unit AiTpDest=null
+real array AiLhArmedAt

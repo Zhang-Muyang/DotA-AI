@@ -43,6 +43,10 @@ set worth=worth+LoadInteger(AiNwTable,GetItemTypeId(UnitItemInSlot(u,slot)),0)
 set slot=slot+1
 endloop
 set AiNetWorth[playerId]=worth
+if AiNwPrev[playerId]>0. and worth>AiNwPrev[playerId]then
+set AiEarned[playerId]=AiEarned[playerId]+worth-AiNwPrev[playerId]
+endif
+set AiNwPrev[playerId]=RMaxBJ(worth,1.)
 endif
 set playerId=playerId+1
 endloop

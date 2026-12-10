@@ -26,9 +26,10 @@ EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 
                12: "X12 strength counts net worth", 13: "X13 team fight: commit or disengage, focus",
                14: "X14 gank planner: control, smoke, call-off", 15: "X15 positions 1-5 (carry first)",
                16: "X16 leave a human's lane alone", 17: "X17 disable first, hold AoE ults",
-               18: "X18 fall back from unseen enemies"}
+               18: "X18 fall back from unseen enemies", 19: "X19 no idle pacing in lane",
+               20: "X20 press an advantage: push", 21: "X21 teleport instead of long walks"}
 PLAN_MODES = {0: "farm", 1: "group push", 2: "defend"}
-PLAN_WHY = {1: "strength lead", 2: "numbers lead", 3: "late game", 7: "enemy push"}
+PLAN_WHY = {1: "strength lead", 2: "numbers lead", 3: "late game", 4: "enemy dead", 5: "gold lead", 7: "enemy push"}
 AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}
 STUCK_SNAPSHOTS = 4          # same spot for this many consecutive 30 s snapshots (= 90 s+)
 STUCK_RADIUS = 150
@@ -93,6 +94,7 @@ class Run:
         self.smokes = [r for r in self.records if r["kind"] == "K"]
         self.ult_holds = [r for r in self.records if r["kind"] == "U"]
         self.fallbacks = [r for r in self.records if r["kind"] == "V"]
+        self.teleports = [r for r in self.records if r["kind"] == "P"]
         self.by_player = defaultdict(list)
         for s in self.snaps:
             self.by_player[s["p"]].append(s)
@@ -107,7 +109,7 @@ class Run:
             if not upto:
                 continue
             s, team = upto[-1], out[team_of(pid)]
-            for k in ("k", "d", "a", "cs", "dn", "nk", "nw"):
+            for k in ("k", "d", "a", "cs", "dn", "nk", "nw", "ea"):
                 team[k] += s.get(k, 0)
             team["lv"] += s.get("lv", 0)
             team["n"] += 1
@@ -223,6 +225,8 @@ class Run:
         result = "no result" if not self.end else "draw" if winner is None else "new" if winner == new else "old"
         return {"new_side": new, "result": result, "time": self.duration,
                 "kills": (int(stats[new]["k"]), int(stats[old]["k"])),
+                "earned": (int(stats[new]["ea"]), int(stats[old]["ea"])),
+                "last_hits": (int(stats[new]["cs"]), int(stats[old]["cs"])),
                 "buildings_lost": (lost[new], lost[old]),
                 "shutout": result == "new" and lost[new] == 0,
                 "mirrored": heroes[0] == heroes[1] and bool(heroes[0]), "heroes": heroes}
@@ -276,6 +280,8 @@ def report(run, prev=None):
                 f"- result: {verdict}",
                 f"- hero kills new : original = {m['kills'][0]} : {m['kills'][1]}",
                 f"- buildings lost new : original = {m['buildings_lost'][0]} : {m['buildings_lost'][1]}",
+                f"- gold earned new : original = {m['earned'][0]} : {m['earned'][1]}; "
+                f"last hits {m['last_hits'][0]} : {m['last_hits'][1]}",
                 f"- heroes: {', '.join(m['heroes'][new_side])}"
                 + ("" if m["mirrored"] else f"  **(not mirrored: {TEAMS[1 - new_side]} had {', '.join(m['heroes'][1 - new_side])})**"),
                 ""]
@@ -343,8 +349,8 @@ def report(run, prev=None):
                 parts.append(f"{PLAN_MODES.get(m, m)} {spent[m] // 60}:{spent[m] % 60:02d}" + (f" ({why})" if why else ""))
             defs = [d for d in run.defenses if d.get("s") == team]
             out.append(f"- {TEAMS[team]}: " + ", ".join(parts)
-                       + f"; enemy group pushes {sum(1 for d in defs if d.get('r') == 'start')}, heroes held to regroup "
-                       f"{sum(1 for d in defs if d.get('r') == 'hold')}")
+                       + f"; enemy group pushes {sum(1 for d in defs if d.get('r') == 'start')}, defenders sent "
+                       f"{sum(1 for d in defs if d.get('r') == 'hold')}, conceded {sum(1 for d in defs if d.get('r') == 'concede')}")
         out.append("")
     if run.fights:
         out += ["## Team fights (X13: commit = all in on one focus target, disengage = all retreat)", ""]
@@ -371,6 +377,11 @@ def report(run, prev=None):
                            f"kill {kills}, lost a ganker {lost}, called off {sum(off.values())}"
                            + (f" ({', '.join(f'{k} {v}' for k, v in sorted(off.items()))})" if off else "")
                            + f"; smoke bought {smoke.get('buy', 0)}, used {smoke.get('use', 0)}")
+        out.append("")
+    if run.teleports:
+        out += ["## Teleports (X21)", ""]
+        for team in (0, 1):
+            out.append(f"- {TEAMS[team]}: {sum(1 for r in run.teleports if r.get('s') == team)}")
         out.append("")
     if run.ult_holds or run.fallbacks:
         out += ["## Spells and safety (X17 AoE ultimates held for a better moment, X18 fall-backs from unseen enemies)", ""]

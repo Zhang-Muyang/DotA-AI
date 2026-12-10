@@ -6,7 +6,7 @@ Usage:
       -> build/pmv/<base name>-<label>.w3x            experiments on for both sides, `-ailog` for telemetry
          build/pmv/<base name>-<label>-autotest.w3x   unattended A/B game (see README)
          build/pmv/<base name>-<label>-safe.w3x       like autotest, but every experiment off (baseline)
-         build/pmv/<base name>-<label>-match.w3x      unattended match: new AI (all experiments) vs original PMV AI,
+         build/pmv/<base name>-<label>-match.w3x      unattended match: new AI (Sentinel) vs original PMV AI (Scourge),
                                                       both teams with the same fixed heroes (--lineup)
   python3 tools/pmv_build.py --label L --publish -m "notes"   also publish the built maps as a GitHub prerelease
   python3 tools/pmv_build.py --remap READABLE.j     regenerate pmv/names.json (readable -> PMV names)
@@ -137,9 +137,9 @@ EDITS = [
     ("AiLastHitOrDenyLowHealthTarget", "set enumUnit=null\nif((lastHitTarget!=null)and(",
      "set enumUnit=null\nif AiExpOn(6,playerId)then\n"
      "if lastHitTarget!=null and not IsUnitType(lastHitTarget,UNIT_TYPE_STRUCTURE)and(GetHeroLevel(heroUnit)<=20 or GetUnitAbilityLevel(heroUnit,'A0S0')>0)then\n"
-     "call AiLhArm(playerId,lastHitTarget)\nset lastHitTarget=null\nset denyTarget=null\n"
+     "set orderIssued=AiLhArm(playerId,lastHitTarget)\nset lastHitTarget=null\nset denyTarget=null\n"
      "elseif(lastHitTarget==null or IsUnitType(lastHitTarget,UNIT_TYPE_STRUCTURE)==false)and denyTarget!=null then\n"
-     "set lastHitTarget=null\ncall AiLhArm(playerId,denyTarget)\nset denyTarget=null\nendif\n"
+     "set lastHitTarget=null\nset orderIssued=AiLhArm(playerId,denyTarget)\nset denyTarget=null\nendif\n"
      "elseif lastHitTarget!=null or denyTarget!=null then\ncall AiExpHit(6,playerId)\nendif\n"
      "if((lastHitTarget!=null)and("),
     # X4: nearby heroes count by level and HP instead of one each (same-level, full-HP heroes still count 1)
@@ -207,6 +207,14 @@ EDITS = [
      "set PlayerLaneRole[GetPlayerId(pl)]=0\nif AiMatchHero(O5)!=0 then\n"
      "set TrackedSideUnit[GetPlayerId(pl)]=CreateUnit(pl,AiMatchHero(O5),x,y,bj_UNIT_FACING)\nendif\n"
      "loop\nexitwhen TrackedSideUnit[GetPlayerId(pl)]!=null\nset W6F=GetRandomInt(WLF,W1F)\n"),
+    # X19: the base laning code makes a hero that is attacking a creep before level 7 step 50-90 in a random direction
+    # every tick (the visible pacing). With X19 it holds its spot and waits 2 s before walking up the lane again.
+    # The base function is not in the readable script, so its locals keep their PMV names (GSG hero, O5 player, kl angle).
+    ("EnumAiHeroLaneKiteOrEngage",
+     "set kl=GetRandomReal(.0,360.)*bj_DEGTORAD\ncall IssuePointOrderById(GSG,851986,GetUnitX(GSG)+GetRandomReal(50.,90.)*Cos(kl),GetUnitY(GSG)+GetRandomReal(50.,90.)*Sin(kl))\n",
+     "if AiExpOn(19,O5)then\ncall IssueImmediateOrderById(GSG,851993)\n"
+     "set AiPlayerTimeThreshold[496+O5]=RMaxBJ(AiPlayerTimeThreshold[496+O5],ElapsedGameSeconds+2.)\ncall AiExpHit(19,O5)\nelse\n"
+     "set kl=GetRandomReal(.0,360.)*bj_DEGTORAD\ncall IssuePointOrderById(GSG,851986,GetUnitX(GSG)+GetRandomReal(50.,90.)*Cos(kl),GetUnitY(GSG)+GetRandomReal(50.,90.)*Sin(kl))\nendif\n"),
     # X7: harass mana floor
     ("AiHarassCastByHeroType", 'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n',
      'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n'
@@ -254,7 +262,7 @@ VARIANTS = {"": "normal", "-autotest": "autotest", "-safe": "safe", "-match": "m
 MATCH_LINEUP = ("H001", "H004", "U00K", "Hjai", "Orkn")
 BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget"), ("teamplay.j", "SpawnCreepWavesForClearedLanes"),
           ("strategy_a.j", "SelectLaneForScourgeHero"), ("strategy_b.j", "RunAiMainPeriodicLoop"),
-          ("combat.j", "RunAiMainPeriodicLoop")]   # (pmv/ file, insert before this function)
+          ("combat.j", "RunAiMainPeriodicLoop"), ("poke.j", "main")]   # (pmv/ file, insert before this function)
 
 
 def disabler_types(text, tr):
@@ -438,10 +446,10 @@ EXPERIMENT_NOTES = """| id | change |
 | X1 | allies joining an attack do not stack stuns/disables on one target |
 | X2 | a low-HP retreat is not overridden later in the same AI tick |
 | X4 | nearby heroes are weighted by level and HP in the retreat threat count |
-| X6 | timed last-hit/deny: learned damage per creep type, attack timed with lead time and incoming damage |
+| X6 | timed last-hit/deny: learned damage per creep type, attack timed with lead time and incoming damage; v3 holds in range while waiting |
 | X7 | below 35% mana, no harass spells unless the target can be killed |
 | X8 | team plan: farm in lanes by default; group to push when the team has a numbers or level/item advantage (or late game), spread again when it is gone |
-| X9 | a grouped enemy push (3+ heroes) near our towers: gather at the next tower back, engage together once gathered or at the tower; no lone teleports into a stronger group |
+| X9 | v3: defend the threatened building with just the heroes needed (nearest first, teleport), poke while gathering, all-in on high ground, concede a hopeless outer tower; no lone teleports into a stronger group |
 | X11 | one team plan for ganks, jungling and Roshan (running trips are called off when the plan changes); Scourge Roshan uses its own score |
 | X12 | team strength, top farmer and threat weights count net worth (gold + item cost), not only levels |
 | X13 | team fight coordinator: one call per fight (commit on one focus target / disengage together) |
@@ -449,7 +457,10 @@ EXPERIMENT_NOTES = """| id | change |
 | X15 | positions 1-5 from hero role + net worth; supports give farm to cores; `-core` / `-support` / `-flex` |
 | X16 | while farming, AI leave a human ally's lane (and its last hits) to the human; pushes and fights unchanged |
 | X17 | disable first on the focus / gank target; AoE ultimates held until they can catch 2+ heroes |
-| X18 | remember where enemies were last seen; fall back to the tower when unseen enemies could gank, keep farming there |"""
+| X18 | (off by default) remember where enemies were last seen; fall back to the tower when unseen enemies could gank |
+| X19 | no idle pacing: hold position instead of the base AI's random steps while laning |
+| X20 | press an advantage: group push when an enemy hero is dead for 20+ s more, or on a 15% net worth lead |
+| X21 | teleport instead of long walks (lane changes, defence, fountain to lane) |"""
 
 
 def git(*args):
@@ -473,7 +484,7 @@ def publish(paths, label, message):
         f"| `{names[0]}` | play normally; experiments on for both sides; type `-ailog` to record telemetry |",
         f"| `{names[1]}` | unattended A/B game: sit in a Sentinel slot, 4 computers per side, do not pick a hero |",
         f"| `{names[2]}` | same as autotest with every experiment off (baseline / fallback if the others misbehave) |",
-        *([f"| `{names[3]}` | unattended match: new AI vs original PMV AI (random side), both teams with the same heroes |"]
+        *([f"| `{names[3]}` | unattended match: new AI (Sentinel) vs original PMV AI (Scourge), both teams with the same heroes |"]
           if len(names) > 3 else []),
         "", "Telemetry: `<Warcraft III folder>\\DotA-AI\\telemetry.txt`. In game: `-aix` shows and toggles experiments.", "",
         EXPERIMENT_NOTES])

@@ -86,16 +86,20 @@ class ReportDetailTest(unittest.TestCase):
         self.assertIn("- Sentinel: ults held 1x, fall-backs 1", text)
         self.assertIn("- Sentinel: 1 Crystal Maiden (2450)", text)
         self.assertIn("- Sentinel: farm 0:24, group push 0:30 (numbers lead 1), defend 0:06 (enemy push 1); "
-                      "enemy group pushes 1, heroes held to regroup 1", text)
+                      "enemy group pushes 1, defenders sent 1, conceded 0", text)
 
     def test_match_game_summary_and_record(self):
         win = ReportTest.run_of(self, [
-            "H t=0 base=pmv v=x at=1 ab=match new=1 mode=ap", snap(60, 1), snap(60, 7).replace(" k=1 ", " k=4 "),
+            "H t=0 base=pmv v=x at=1 ab=match new=1 mode=ap", snap(60, 1).replace(" g=300", " g=300 ea=900"),
+            snap(60, 7).replace(" k=1 ", " k=4 ").replace(" g=300", " g=300 ea=1500"), "P t=58 s=1 p=7 st=1",
             "B t=50 o=0 k=7 u=1 n=Sentinel Tower Level 1", "B t=55 o=12 k=7 u=2 n=Roshan", "END t=60 w=2"])
         m = win.match()
         self.assertEqual((m["result"], m["kills"], m["buildings_lost"], m["shutout"], m["mirrored"]),
                          ("new", (4, 1), (0, 1), True, True))
-        self.assertIn("new AI won** without losing a building (shutout)", ar.report(win))
+        self.assertEqual(m["earned"], (1500, 900))
+        text = ar.report(win)
+        self.assertIn("new AI won** without losing a building (shutout)", text)
+        self.assertIn("- Scourge: 1", text.split("## Teleports (X21)")[1])
         loss = ReportTest.run_of(self, ["H t=0 base=pmv v=x at=1 ab=match new=0 mode=ap", snap(60, 1),
                                         snap(60, 7, name="Lina"), "END t=60 w=2"])
         self.assertEqual((loss.match()["result"], loss.match()["mirrored"]), ("old", False))

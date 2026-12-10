@@ -14,16 +14,41 @@ return AiLhDamage(heroUnit,targetUnit)*2.5+40.
 endif
 return 150.
 endfunction
-function AiLhArm takes integer playerId,unit targetUnit returns nothing
+function AiLhArm takes integer playerId,unit targetUnit returns boolean
+local unit heroUnit=TrackedSideUnit[playerId]
+local real range
+local real distance
+local real angle
+local integer order
 if AiPosYield(playerId,targetUnit)or AiHumanYield(playerId,targetUnit)then
-return
+set heroUnit=null
+return false
 endif
 if AiLhTarget[playerId]!=targetUnit then
 set AiLhTarget[playerId]=targetUnit
 set AiLhPrevHp[playerId]=-1.
 set AiLhDps[playerId]=0.
+set AiLhArmedAt[playerId]=ElapsedGameSeconds
 endif
 set AiLhExpire[playerId]=ElapsedGameSeconds+2.
+set range=GetHeroAttackRange(heroUnit)
+set order=GetUnitCurrentOrder(heroUnit)
+set distance=DistanceBetweenWidgets(heroUnit,targetUnit)
+if order==851983 and AiPrimaryTargetUnit[96+playerId]==targetUnit then
+elseif ElapsedGameSeconds>AiLhArmedAt[playerId]+6. or(ElapsedGameSeconds>AiLhArmedAt[playerId]+2.5 and AiLhDps[playerId]<8.)then
+set AiLhTarget[playerId]=null
+set AiPrimaryTargetUnit[96+playerId]=targetUnit
+call DisableTrigger(PerPlayerAiControlTrigger[playerId])
+call IssueTargetOrderById(heroUnit,851983,targetUnit)
+call EnableTrigger(PerPlayerAiControlTrigger[playerId])
+elseif distance>range+160. then
+set angle=Atan2(GetUnitY(heroUnit)-GetUnitY(targetUnit),GetUnitX(heroUnit)-GetUnitX(targetUnit))
+call IssuePointOrderById(heroUnit,851986,GetUnitX(targetUnit)+(range+80.)*Cos(angle),GetUnitY(targetUnit)+(range+80.)*Sin(angle))
+elseif order!=851993 and order!=851986 then
+call IssueImmediateOrderById(heroUnit,851993)
+endif
+set heroUnit=null
+return true
 endfunction
 function AiLhLearn takes integer playerId,integer typeId,real damage returns nothing
 local integer n=LoadInteger(AiLhTable,playerId,typeId)

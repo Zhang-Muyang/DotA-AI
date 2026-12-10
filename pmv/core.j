@@ -5,7 +5,7 @@ endif
 return 0
 endfunction
 function AiExpIsKnown takes integer expId returns boolean
-return expId==1 or expId==2 or expId==4 or expId==6 or expId==7 or expId==8 or expId==9 or expId==11 or expId==12 or expId==13 or expId==14 or expId==15 or expId==16 or expId==17 or expId==18
+return expId==1 or expId==2 or expId==4 or expId==6 or expId==7 or expId==8 or expId==9 or expId==11 or expId==12 or expId==13 or expId==14 or expId==15 or expId==16 or expId==17 or expId==18 or expId==19 or expId==20 or expId==21
 endfunction
 function AiExpName takes integer expId returns string
 if expId==1 then
@@ -38,6 +38,12 @@ elseif expId==17 then
 return "X17 disable first, hold AoE ults"
 elseif expId==18 then
 return "X18 fall back from unseen enemies"
+elseif expId==19 then
+return "X19 no idle pacing in lane"
+elseif expId==20 then
+return "X20 press an advantage: push"
+elseif expId==21 then
+return "X21 teleport instead of long walks"
 endif
 return "?"
 endfunction
@@ -112,7 +118,7 @@ function AiTelSnapshotPlayer takes integer playerId returns nothing
 local unit heroUnit=TrackedSideUnit[playerId]
 local player whichPlayer=Player(playerId)
 if GetPlayerSlotState(whichPlayer)==PLAYER_SLOT_STATE_PLAYING and heroUnit!=null then
-call AiTelAdd("S"+AiTelTime()+" p="+I2S(playerId)+" c="+AiTelBoolStr(GetPlayerController(whichPlayer)==MAP_CONTROL_COMPUTER)+" lv="+I2S(GetHeroLevel(heroUnit))+" k="+I2S(PlayerMultiboardStat[playerId])+" d="+I2S(PlayerDeaths[playerId])+" a="+I2S(PlayerAssistCount[playerId])+" cs="+I2S(PlayerKillCount[playerId])+" dn="+I2S(PlayerDenyCount[playerId])+" nk="+I2S(PlayerNeutralKillCount[playerId])+" g="+I2S(GetPlayerState(whichPlayer,PLAYER_STATE_RESOURCE_GOLD))+" nw="+I2S(R2I(AiNetWorth[playerId]))+" st="+I2S(PlayerLaneRole[playerId])+" ps="+I2S(AiPos[playerId])+" al="+AiTelBoolStr(GetWidgetLife(heroUnit)>.405)+" hp="+I2S(R2I(GetUnitLifePercent(heroUnit)))+" mp="+I2S(R2I(GetUnitManaPercent(heroUnit)))+" x="+I2S(R2I(GetUnitX(heroUnit)))+" y="+I2S(R2I(GetUnitY(heroUnit)))+" sc="+I2S(AiTelStateChanges[playerId])+" te="+I2S(AiTelThreadEnter[playerId])+" td="+I2S(AiTelThreadDone[playerId])+" n="+GetUnitName(heroUnit))
+call AiTelAdd("S"+AiTelTime()+" p="+I2S(playerId)+" c="+AiTelBoolStr(GetPlayerController(whichPlayer)==MAP_CONTROL_COMPUTER)+" lv="+I2S(GetHeroLevel(heroUnit))+" k="+I2S(PlayerMultiboardStat[playerId])+" d="+I2S(PlayerDeaths[playerId])+" a="+I2S(PlayerAssistCount[playerId])+" cs="+I2S(PlayerKillCount[playerId])+" dn="+I2S(PlayerDenyCount[playerId])+" nk="+I2S(PlayerNeutralKillCount[playerId])+" g="+I2S(GetPlayerState(whichPlayer,PLAYER_STATE_RESOURCE_GOLD))+" nw="+I2S(R2I(AiNetWorth[playerId]))+" ea="+I2S(R2I(AiEarned[playerId]))+" st="+I2S(PlayerLaneRole[playerId])+" ps="+I2S(AiPos[playerId])+" al="+AiTelBoolStr(GetWidgetLife(heroUnit)>.405)+" hp="+I2S(R2I(GetUnitLifePercent(heroUnit)))+" mp="+I2S(R2I(GetUnitManaPercent(heroUnit)))+" x="+I2S(R2I(GetUnitX(heroUnit)))+" y="+I2S(R2I(GetUnitY(heroUnit)))+" sc="+I2S(AiTelStateChanges[playerId])+" te="+I2S(AiTelThreadEnter[playerId])+" td="+I2S(AiTelThreadDone[playerId])+" n="+GetUnitName(heroUnit))
 endif
 set heroUnit=null
 set whichPlayer=null
@@ -283,7 +289,7 @@ call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"|cffffcc00"+AiExpName(expId)+
 endif
 set expId=expId+1
 endloop
-call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|8|9|11|12|13|14|15|16|17|18|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
+call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|8|9|11-21|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
 endfunction
 function AiExpCommand takes nothing returns boolean
 local string text=StringCase(GetEventPlayerChatString(),false)
@@ -305,7 +311,7 @@ set firstId=S2I(target)
 set lastId=firstId
 endif
 if(mode!="on" and mode!="off")or(target!="all" and not AiExpIsKnown(firstId))then
-call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|8|9|11|12|13|14|15|16|17|18|all> <on|off> [s|c]")
+call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|8|9|11-21|all> <on|off> [s|c]")
 return false
 endif
 set expId=firstId
@@ -362,6 +368,52 @@ call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-flex",true)
 call TriggerAddCondition(t,Condition(function AiPosCommand))
 set t=null
 endfunction
+function AiMatchSideName takes integer side returns string
+if side==0 then
+return "Sentinel"
+endif
+return "Scourge"
+endfunction
+function AiNwLine takes integer playerId returns string
+local string line="  "+GetUnitName(TrackedSideUnit[playerId])+"  earned "+I2S(R2I(AiEarned[playerId]))+"  net worth "+I2S(R2I(AiNetWorth[playerId]))
+if GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER then
+set line=line+"  (pos "+I2S(AiPos[playerId])+")"
+endif
+return line
+endfunction
+function AiNwCommand takes nothing returns boolean
+local player viewer=GetTriggerPlayer()
+local integer side=0
+local integer playerId
+local real earned
+local real worth
+loop
+exitwhen side>1
+set earned=0.
+set worth=0.
+set playerId=side*6+1
+loop
+exitwhen playerId>side*6+5
+if TrackedSideUnit[playerId]!=null then
+set earned=earned+AiEarned[playerId]
+set worth=worth+AiNetWorth[playerId]
+endif
+set playerId=playerId+1
+endloop
+call DisplayTimedTextToPlayer(viewer,0,0,20.,"|cffffcc00"+AiMatchSideName(side)+"|r  gold earned "+I2S(R2I(earned))+"  net worth "+I2S(R2I(worth)))
+set playerId=side*6+1
+loop
+exitwhen playerId>side*6+5
+if TrackedSideUnit[playerId]!=null then
+call DisplayTimedTextToPlayer(viewer,0,0,20.,AiNwLine(playerId))
+endif
+set playerId=playerId+1
+endloop
+set side=side+1
+endloop
+set viewer=null
+return false
+endfunction
 function AiExpRegisterCommands takes player whichPlayer returns nothing
 local trigger t=CreateTrigger()
 call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-aix",false)
@@ -370,12 +422,6 @@ set t=CreateTrigger()
 call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-ailog",true)
 call TriggerAddCondition(t,Condition(function AiTelCommand))
 set t=null
-endfunction
-function AiMatchSideName takes integer side returns string
-if side==0 then
-return "Sentinel"
-endif
-return "Scourge"
 endfunction
 function AiMatchHero takes integer playerId returns integer
 local integer matchSlot=AiExpTeam(playerId)*6+1
@@ -396,16 +442,22 @@ endif
 return AiMatchLineup[matchCount]
 endfunction
 function AiMatchAnnounce takes nothing returns boolean
-call DisplayTimedTextToPlayer(GetLocalPlayer(),0,0,30.,"|cffffcc00AI match:|r new AI (all experiments) = "+AiMatchSideName(AiMatchNewSide)+", original PMV AI = "+AiMatchSideName(1-AiMatchNewSide)+". Both teams get the same heroes.")
+call DisplayTimedTextToPlayer(GetLocalPlayer(),0,0,30.,"|cffffcc00AI match:|r new AI (experiments on, X18 off) = "+AiMatchSideName(AiMatchNewSide)+", original PMV AI = "+AiMatchSideName(1-AiMatchNewSide)+". Both teams get the same heroes. -nw shows gold.")
 call DestroyTrigger(GetTriggeringTrigger())
 return false
 endfunction
 function AiMatchInit takes nothing returns nothing
 local trigger t=CreateTrigger()
-set AiMatchNewSide=GetRandomInt(0,1)
+set AiMatchNewSide=0
 @@LINEUP@@
 call TriggerRegisterTimerEvent(t,5.,false)
 call TriggerAddCondition(t,Condition(function AiMatchAnnounce))
+set t=null
+endfunction
+function AiNwRegisterCommand takes player whichPlayer returns nothing
+local trigger t=CreateTrigger()
+call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-nw",true)
+call TriggerAddCondition(t,Condition(function AiNwCommand))
 set t=null
 endfunction
 function AiExpInit takes nothing returns nothing
@@ -417,6 +469,8 @@ set AiExpEnabled[expId*2]=true
 set AiExpEnabled[expId*2+1]=true
 set expId=expId+1
 endloop
+set AiExpEnabled[36]=false
+set AiExpEnabled[37]=false
 call ExecuteFunc("AiLhInit")
 call ExecuteFunc("AiPlanInit")
 call ExecuteFunc("AiCombatInit")
@@ -430,6 +484,7 @@ call AiExpRegisterCommands(Player(playerId))
 endif
 if GetPlayerController(Player(playerId))==MAP_CONTROL_USER and GetPlayerSlotState(Player(playerId))==PLAYER_SLOT_STATE_PLAYING then
 call AiPosRegisterCommands(Player(playerId))
+call AiNwRegisterCommand(Player(playerId))
 endif
 set playerId=playerId+1
 endloop
