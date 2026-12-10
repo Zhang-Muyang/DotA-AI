@@ -148,6 +148,51 @@ endloop
 set u=null
 set v=null
 endfunction
+function AiDiveTarget takes integer playerId returns unit
+local integer side=AiExpTeam(playerId)
+local unit t=AiPrimaryTargetUnit[playerId]
+if AiFightMode[side]==1 and AiFightIn[playerId]and AiFightFocus[side]!=null then
+return AiFightFocus[side]
+elseif AiGankActive[side]and(playerId==AiGankG1[side]or playerId==AiGankG2[side])and AiGankTgt[side]!=null then
+return AiGankTgt[side]
+elseif t!=null and IsUnitType(t,UNIT_TYPE_HERO)and IsUnitEnemy(t,Player(playerId))then
+return t
+endif
+return null
+endfunction
+function AiDiveBurst takes integer side,unit target returns real
+local integer p=side*6+1
+local real burst=0.
+local real hit
+loop
+exitwhen p>side*6+5
+if AiPlanHeroAlive(p)and IsUnitInRange(TrackedSideUnit[p],target,900.)and not IsHeroLowHealthOrMana(TrackedSideUnit[p])then
+if LoadInteger(AiLhTable,p,0)>0 then
+set hit=LoadReal(AiLhTable,p,0)
+else
+set hit=AiEstimateLastHitHp(TrackedSideUnit[p])
+endif
+set burst=burst+hit*2.5+35.*GetHeroLevel(TrackedSideUnit[p])
+endif
+set p=p+1
+endloop
+return burst
+endfunction
+function AiDiveWorth takes integer playerId,unit tower returns boolean
+local unit u=TrackedSideUnit[playerId]
+local unit target=AiDiveTarget(playerId)
+local real towerDps=170.
+local boolean worth=false
+if AiTowerTier(tower)==1 then
+set towerDps=120.
+endif
+if target!=null and GetWidgetLife(target)>.405 and IsUnitVisible(target,Player(playerId))and IsUnitInRange(u,target,700.)then
+set worth=GetWidgetLife(target)<=AiDiveBurst(AiExpTeam(playerId),target)and GetWidgetLife(u)>=towerDps*3.5 and GetUnitLifePercent(u)>=30.
+endif
+set u=null
+set target=null
+return worth
+endfunction
 function AiTowerEscape takes integer playerId,unit tower returns nothing
 local unit u=TrackedSideUnit[playerId]
 local integer side=AiExpTeam(playerId)
@@ -156,7 +201,11 @@ local unit focus=AiFightFocus[side]
 local real angle
 local real escX
 local real escY
-if AiFightMode[side]==1 and AiFightIn[playerId]and focus!=null and GetWidgetLife(focus)>.405 and GetUnitLifePercent(focus)<25. and IsUnitInRange(u,focus,GetHeroAttackRange(u)+100.)and GetUnitLifePercent(u)>=40. then
+if AiDiveWorth(playerId,tower)then
+if ElapsedGameSeconds>=AiTowerLogAt[playerId]then
+set AiTowerLogAt[playerId]=ElapsedGameSeconds+10.
+call AiTelEvent("Y"+AiTelTime()+" s="+I2S(side)+" p="+I2S(playerId)+" hp="+I2S(R2I(GetUnitLifePercent(u)))+" st="+I2S(PlayerLaneRole[playerId])+" d=1")
+endif
 set u=null
 set base=null
 set focus=null
@@ -179,8 +228,8 @@ set angle=Atan2(GetUnitY(u)-GetUnitY(tower),GetUnitX(u)-GetUnitX(tower))+bj_PI/2
 else
 set angle=Atan2(escY,escX)
 endif
-set AiTowerAvoid[playerId]=ElapsedGameSeconds+3.
-set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerId],ElapsedGameSeconds+2.5)
+set AiTowerAvoid[playerId]=ElapsedGameSeconds+5.
+set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerId],ElapsedGameSeconds+4.)
 set AiPrimaryTargetUnit[playerId]=null
 set AiLhTarget[playerId]=null
 call IssuePointOrderById(u,851986,GetUnitX(tower)+1000.*Cos(angle),GetUnitY(tower)+1000.*Sin(angle))
@@ -592,15 +641,15 @@ set AiFightEnemyDeaths[side]=AiFightSideDeaths(enemySide)
 call AiTelEvent("F"+AiTelTime()+" s="+I2S(side)+" r=start n="+I2S(bestCount)+" op="+I2S(R2I(ourPower))+" ep="+I2S(R2I(enemyPower)))
 endif
 set AiFightSeen[side]=ElapsedGameSeconds
-if ourPower>=enemyPower*1.25 then
+if ourPower>=enemyPower*1.25 or(AiFightMode[side]==1 and ourPower>=enemyPower*.95)then
 set want=1
-elseif ourPower<=enemyPower*.75 then
+elseif ourPower<=enemyPower*.75 or(AiFightMode[side]==2 and ourPower<=enemyPower*1.1)then
 set want=2
 endif
 if ElapsedGameSeconds<480. and bestCount<4 and((want==1 and ElapsedGameSeconds>=AiGankLaunchAt[side]+40.)or(want==2 and lowestLife>=60.))then
 set want=0
 endif
-if want!=AiFightMode[side]and(AiFightMode[side]==0 or ElapsedGameSeconds>=AiFightSince[side]+2.5)then
+if want!=AiFightMode[side]and(AiFightMode[side]==0 or ElapsedGameSeconds>=AiFightSince[side]+4.)then
 set AiFightMode[side]=want
 set AiFightSince[side]=ElapsedGameSeconds
 call AiTelEvent("F"+AiTelTime()+" s="+I2S(side)+" r="+I2S(want)+" op="+I2S(R2I(ourPower))+" ep="+I2S(R2I(enemyPower)))
@@ -625,7 +674,7 @@ endif
 set enemyId=enemyId+1
 endloop
 set u=AiFightFocus[side]
-if bestFocus>=0 and(u==null or GetWidgetLife(u)<=.405 or not IsUnitVisible(u,AiPlanBasePlayer(side))or not IsUnitInRangeXY(u,AiFightX[side],AiFightY[side],1700.)or GetUnitAbilityLevel(u,'B02F')>0 or bestScore>AiFightFocusScore(GetPlayerId(GetOwningPlayer(u)),side)*1.3)then
+if bestFocus>=0 and(u==null or GetWidgetLife(u)<=.405 or not IsUnitVisible(u,AiPlanBasePlayer(side))or not IsUnitInRangeXY(u,AiFightX[side],AiFightY[side],1700.)or GetUnitAbilityLevel(u,'B02F')>0 or bestScore>AiFightFocusScore(GetPlayerId(GetOwningPlayer(u)),side)*1.6)then
 set AiFightFocus[side]=TrackedSideUnit[bestFocus]
 endif
 endif

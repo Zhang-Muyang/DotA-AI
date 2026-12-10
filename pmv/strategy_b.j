@@ -279,11 +279,11 @@ if want==0 and AiExpOn(8,side*6+1)and ourAlive>=2 and ourAlive>=enemyAlive and o
 set want=1
 set reason=6
 endif
-if want==0 and AiExpOn(20,side*6+1)and ElapsedGameSeconds>=300. then
+if want==0 and AiExpOn(20,side*6+1)and ElapsedGameSeconds>=600. then
 if enemyDeadLong>=1 and ourAlive>=2 and ourAlive>=enemyAlive+1 then
 set want=1
 set reason=4
-elseif ElapsedGameSeconds>=360. and ourAlive>=enemyAlive and ourWorth>=enemyWorth*1.15 and ourWorth>=enemyWorth+1500. then
+elseif ElapsedGameSeconds>=720. and ourAlive>=enemyAlive and ourWorth>=enemyWorth*1.15 and ourWorth>=enemyWorth+1500. then
 set want=1
 set reason=5
 endif
@@ -293,6 +293,10 @@ endif
 endif
 if want==0 and AiPlanMode[side]==1 and ElapsedGameSeconds<AiPlanSince[side]+40. and ourAlive>=enemyAlive and ourPower>=enemyPower*.95 then
 set want=1
+set reason=AiPlanReason[side]
+endif
+if want!=AiPlanMode[side]and AiPlanMode[side]!=2 and AiExpOn(8,side*6+1)and ElapsedGameSeconds<AiPlanSince[side]+30. and not(want==0 and ourAlive<enemyAlive-1)then
+set want=AiPlanMode[side]
 set reason=AiPlanReason[side]
 endif
 if AiDefActive[side]and not(AiExpOn(9,side*6+1)and AiDefConcede[side])then
@@ -770,6 +774,18 @@ set e=e+1
 endloop
 return false
 endfunction
+function AiAlliesNear takes integer side,unit u,real radius returns integer
+local integer p=side*6+1
+local integer count=0
+loop
+exitwhen p>side*6+5
+if TrackedSideUnit[p]!=u and AiPlanHeroAlive(p)and IsUnitInRange(TrackedSideUnit[p],u,radius)then
+set count=count+1
+endif
+set p=p+1
+endloop
+return count
+endfunction
 function AiSiegeCreeps takes unit building,integer side returns integer
 local unit v
 local integer count=0
@@ -860,7 +876,7 @@ set u=TrackedSideUnit[playerId]
 set AiSiegeOn[playerId]=false
 set building=null
 set creep=null
-if AiExpOn(22,playerId)and ElapsedGameSeconds>=AiTowerAvoid[playerId]and AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and(AiPlanMode[side]==1 or enemyAlive==0)and not AiFightIn[playerId]and not AiDefHeld[playerId]and(PlayerLaneRole[playerId]==1 or PlayerLaneRole[playerId]==9)and not AiEnemyHeroWithin(side,GetUnitX(u),GetUnitY(u),1600.)then
+if AiExpOn(22,playerId)and ElapsedGameSeconds>=AiTowerAvoid[playerId]and AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and(AiPlanMode[side]==1 or enemyAlive==0)and AiAlliesNear(side,u,1200.)>=2 and(ElapsedGameSeconds>=900. or GetHeroLevel(u)>=11)and not AiFightIn[playerId]and not AiDefHeld[playerId]and(PlayerLaneRole[playerId]==1 or PlayerLaneRole[playerId]==9)and not AiEnemyHeroWithin(side,GetUnitX(u),GetUnitY(u),1600.)then
 set AiSiegeOn[playerId]=true
 set tanky=false
 set building=AiSiegeBuilding(u,side)
