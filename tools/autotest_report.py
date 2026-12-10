@@ -22,8 +22,9 @@ EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 
                6: "X6 timed last-hit", 7: "X7 harass mana floor", 8: "X8 team plan: farm or group",
                9: "X9 regroup before defending", 11: "X11 one team plan for all",
                12: "X12 strength counts net worth", 13: "X13 team fight: commit or disengage, focus",
-               14: "X14 gank planner", 15: "X15 positions 1-5 (carry first)",
-               16: "X16 leave a human's lane alone"}
+               14: "X14 gank planner: control, smoke, call-off", 15: "X15 positions 1-5 (carry first)",
+               16: "X16 leave a human's lane alone", 17: "X17 disable first, hold AoE ults",
+               18: "X18 fall back from unseen enemies"}
 PLAN_MODES = {0: "farm", 1: "group push", 2: "defend"}
 PLAN_WHY = {1: "strength lead", 2: "numbers lead", 3: "late game", 7: "enemy push"}
 AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}
@@ -86,6 +87,10 @@ class Run:
         self.defenses = [r for r in self.records if r["kind"] == "R"]
         self.fights = [r for r in self.records if r["kind"] == "F"]
         self.ganks = [r for r in self.records if r["kind"] == "G"]
+        self.gank_ends = [r for r in self.records if r["kind"] == "Z"]
+        self.smokes = [r for r in self.records if r["kind"] == "K"]
+        self.ult_holds = [r for r in self.records if r["kind"] == "U"]
+        self.fallbacks = [r for r in self.records if r["kind"] == "V"]
         self.by_player = defaultdict(list)
         for s in self.snaps:
             self.by_player[s["p"]].append(s)
@@ -326,7 +331,19 @@ def report(run, prev=None):
                 kills += any(d.get("v") == r.get("tg") and team_of(d.get("k", -1)) == team for d in window)
                 lost += any(d.get("v") in (r.get("g1"), r.get("g2")) for d in window)
             if g:
-                out.append(f"- {TEAMS[team]}: {len(g)} ganks, kill {kills}, lost a ganker {lost}")
+                off = Counter(r.get("r") for r in run.gank_ends if r.get("s") == team and r.get("r") != "end")
+                smoke = Counter(r.get("r") for r in run.smokes if r.get("s") == team)
+                out.append(f"- {TEAMS[team]}: {len(g)} ganks ({sum(1 for r in g if r.get('c') == 1)} with a disable), "
+                           f"kill {kills}, lost a ganker {lost}, called off {sum(off.values())}"
+                           + (f" ({', '.join(f'{k} {v}' for k, v in sorted(off.items()))})" if off else "")
+                           + f"; smoke bought {smoke.get('buy', 0)}, used {smoke.get('use', 0)}")
+        out.append("")
+    if run.ult_holds or run.fallbacks:
+        out += ["## Spells and safety (X17 AoE ultimates held for a better moment, X18 fall-backs from unseen enemies)", ""]
+        for team in (0, 1):
+            holds = sum(1 for r in run.ult_holds if team_of(r.get("p", 0)) == team)
+            falls = sum(1 for r in run.fallbacks if r.get("s") == team)
+            out.append(f"- {TEAMS[team]}: ults held {holds}x, fall-backs {falls}")
         out.append("")
     roles = {pid: snaps[-1] for pid, snaps in run.by_player.items() if snaps[-1].get("ps", 0) > 0}
     if roles:

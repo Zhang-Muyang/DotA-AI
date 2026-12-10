@@ -241,6 +241,17 @@ BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget"), ("teamplay.j", "Spawn
           ("combat.j", "RunAiMainPeriodicLoop")]   # (pmv/ file, insert before this function)
 
 
+def disabler_types(text, tr):
+    """Hero types the base AI's disable caster has a branch for (X14 / X17 count them as heroes with a disable)."""
+    s, e = func_span(text, tr.functions["AiCastOffensiveSpellByHeroType"])
+    body = text[s:e]
+    var = re.search(r"local integer (\w+)=GetUnitTypeId", body).group(1)
+    types = sorted(set(re.findall(r"\b%s=='(\w{4})'" % re.escape(var), body)))
+    if len(types) < 30:
+        raise ValueError(f"disable caster: only {len(types)} hero types found")
+    return types
+
+
 def patch(script, names, build_label, variant):
     tr = Translator(names)
     text = script.decode("latin-1").replace("\r", "\n")
@@ -251,9 +262,11 @@ def patch(script, names, build_label, variant):
         globals_block = replace_once(globals_block, "constant boolean AutoTestAllOff=false", "constant boolean AutoTestAllOff=true")
     text = replace_once(text, "\nendglobals\n", "\n" + tr(globals_block) + "endglobals\n")
     text = text.replace("\nendglobals\n", "\nendglobals\n" + tr(open(os.path.join(PMV_DIR, "core.j")).read()), 1)
+    disablers = " or ".join(f"typeId=='{t}'" for t in disabler_types(text, tr))
     for block, before in BLOCKS:
         start, _ = func_span(text, tr.functions[before])
-        text = text[:start] + tr(open(os.path.join(PMV_DIR, block)).read()) + text[start:]
+        code = open(os.path.join(PMV_DIR, block)).read().replace("@@DISABLERS@@", disablers)
+        text = text[:start] + tr(code) + text[start:]
     for item in EDITS:
         function, old, new = item[:3]
         s, e = func_span(text, tr.functions[function])
@@ -404,9 +417,11 @@ EXPERIMENT_NOTES = """| id | change |
 | X11 | one team plan for ganks, jungling and Roshan (running trips are called off when the plan changes); Scourge Roshan uses its own score |
 | X12 | team strength, top farmer and threat weights count net worth (gold + item cost), not only levels |
 | X13 | team fight coordinator: one call per fight (commit on one focus target / disengage together) |
-| X14 | gank planner: best target, nearest cheap gankers, kill estimate; from 1:30 |
+| X14 | gank planner: best target, nearest cheap gankers, needs a disable or big burst, counts unseen enemies, smoke, calls off failed ganks |
 | X15 | positions 1-5 from hero role + net worth; supports give farm to cores; `-core` / `-support` / `-flex` |
-| X16 | while farming, AI leave a human ally's lane (and its last hits) to the human; pushes and fights unchanged |"""
+| X16 | while farming, AI leave a human ally's lane (and its last hits) to the human; pushes and fights unchanged |
+| X17 | disable first on the focus / gank target; AoE ultimates held until they can catch 2+ heroes |
+| X18 | remember where enemies were last seen; fall back to the tower when unseen enemies could gank, keep farming there |"""
 
 
 def git(*args):

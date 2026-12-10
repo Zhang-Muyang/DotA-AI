@@ -57,6 +57,338 @@ set worth=worth/RMaxBJ(GetWidgetLife(u)*RMaxBJ(AiPlayerTimeThreshold[752+enemyId
 set u=null
 return worth
 endfunction
+function AiHasDisable takes integer typeId returns boolean
+return @@DISABLERS@@
+endfunction
+function AiSeenUpdate takes integer side returns nothing
+local integer enemyId=(1-side)*6+1
+loop
+exitwhen enemyId>(1-side)*6+5
+if AiPlanHeroAlive(enemyId)and IsUnitVisible(TrackedSideUnit[enemyId],AiPlanBasePlayer(side))then
+set AiSeenX[side*16+enemyId]=GetUnitX(TrackedSideUnit[enemyId])
+set AiSeenY[side*16+enemyId]=GetUnitY(TrackedSideUnit[enemyId])
+set AiSeenT[side*16+enemyId]=ElapsedGameSeconds
+endif
+set enemyId=enemyId+1
+endloop
+endfunction
+function AiMissingReach takes integer side,integer enemyId,real x,real y,real base,real maxAge returns boolean
+local real age=ElapsedGameSeconds-AiSeenT[side*16+enemyId]
+local real dx=AiSeenX[side*16+enemyId]-x
+local real dy=AiSeenY[side*16+enemyId]-y
+if not AiPlanHeroAlive(enemyId)or IsUnitVisible(TrackedSideUnit[enemyId],AiPlanBasePlayer(side))or AiSeenT[side*16+enemyId]<=0. or age<3. or age>maxAge then
+return false
+endif
+return SquareRoot(dx*dx+dy*dy)<=base+age*300.
+endfunction
+function AiMissingCount takes integer side,real x,real y returns integer
+local integer enemyId=(1-side)*6+1
+local integer count=0
+loop
+exitwhen enemyId>(1-side)*6+5
+if AiMissingReach(side,enemyId,x,y,900.,45.)then
+set count=count+1
+endif
+set enemyId=enemyId+1
+endloop
+return count
+endfunction
+function AiMissingPower takes integer side,real x,real y returns real
+local integer enemyId=(1-side)*6+1
+local real power=0.
+loop
+exitwhen enemyId>(1-side)*6+5
+if AiMissingReach(side,enemyId,x,y,1200.,30.)then
+set power=power+AiFightHeroPower(enemyId,side)*.6
+endif
+set enemyId=enemyId+1
+endloop
+return power
+endfunction
+function AiCtrlOpen takes integer side,unit targetUnit returns nothing
+local integer playerId=side*6+1
+local unit u
+if not AiExpOn(17,side*6+1)or targetUnit==null or ElapsedGameSeconds<AiCtrlNext[side]or UnitHasStunOrDisableBuff(targetUnit)or GetUnitAbilityLevel(targetUnit,'B02F')>0 then
+return
+endif
+set AiCtrlNext[side]=ElapsedGameSeconds+1.
+loop
+exitwhen playerId>side*6+5
+set u=TrackedSideUnit[playerId]
+if AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and not AiSafeOn[playerId]and not AiFightHeld[playerId]and AiHasDisable(GetUnitTypeId(u))and GetUnitState(u,UNIT_STATE_MANA)>=75. and GetUnitCurrentOrder(u)<852000 and IsUnitInRange(u,targetUnit,800.)then
+if AiCastOffensiveSpellByHeroType(u,targetUnit,false)then
+set AiCtrlNext[side]=ElapsedGameSeconds+2.5
+call AiExpHit(17,playerId)
+set u=null
+return
+endif
+endif
+set playerId=playerId+1
+endloop
+set u=null
+endfunction
+function AiSmokeSlot takes unit u returns integer
+local integer slot=0
+loop
+exitwhen slot>5
+if GetItemTypeId(UnitItemInSlot(u,slot))==ItemTypeId[ItemIndexGold100B]then
+return slot
+endif
+set slot=slot+1
+endloop
+return-1
+endfunction
+function AiSmokeBuy takes integer side returns nothing
+local integer playerId=side*6+1
+local integer slot
+local integer free
+local unit u
+if not AiExpOn(14,side*6+1)or ElapsedGameSeconds<300. then
+return
+endif
+loop
+exitwhen playerId>side*6+5
+set u=TrackedSideUnit[playerId]
+if AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and(AiPos[playerId]>=4 or not AiExpOn(15,playerId))and ElapsedGameSeconds>=AiSmokeNext[playerId]and IsUnitInRange(u,AiPlanBaseUnit(side),1500.)and GetPlayerState(Player(playerId),PLAYER_STATE_RESOURCE_GOLD)>=ItemGoldCost[ItemIndexGold100B]+150 and AiSmokeSlot(u)<0 then
+set free=-1
+set slot=0
+loop
+exitwhen slot>5 or free>=0
+if UnitItemInSlot(u,slot)==null then
+set free=slot
+endif
+set slot=slot+1
+endloop
+if free>=0 then
+set AiSmokeNext[playerId]=ElapsedGameSeconds+150.
+call SetPlayerState(Player(playerId),PLAYER_STATE_RESOURCE_GOLD,GetPlayerState(Player(playerId),PLAYER_STATE_RESOURCE_GOLD)-ItemGoldCost[ItemIndexGold100B])
+call UnitAddItem(u,CreateItem(ItemTypeId[ItemIndexGold100B],GetUnitX(u),GetUnitY(u)))
+call AiTelEvent("K"+AiTelTime()+" s="+I2S(side)+" p="+I2S(playerId)+" r=buy")
+endif
+endif
+set playerId=playerId+1
+endloop
+set u=null
+endfunction
+function AiSmokeUse takes integer playerId,unit targetUnit returns boolean
+local unit u=TrackedSideUnit[playerId]
+local integer slot=AiSmokeSlot(u)
+local boolean used=false
+if slot>=0 and GetUnitAbilityLevel(u,'A20L')==0 and DistanceBetweenWidgets(u,targetUnit)>2200. and not AiEnemyHeroNear(u,GetUnitX(u),GetUnitY(u),1100.)then
+set used=UnitUseItem(u,UnitItemInSlot(u,slot))
+if used then
+call AiTelEvent("K"+AiTelTime()+" s="+I2S(AiExpTeam(playerId))+" p="+I2S(playerId)+" r=use")
+endif
+endif
+set u=null
+return used
+endfunction
+function AiUltOnLearn takes nothing returns boolean
+local unit u=GetTriggerUnit()
+local integer playerId=GetPlayerId(GetOwningPlayer(u))
+local integer skill=GetLearnedSkill()
+if playerId>0 and playerId<12 and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER then
+if AiUltId[playerId]==skill and GetUnitAbilityLevel(u,skill)>=2 and GetHeroLevel(u)<11 then
+set AiUltId[playerId]=0
+set AiUltOrder[playerId]=0
+elseif AiUltId[playerId]==0 and GetHeroLevel(u)>=6 and GetHeroLevel(u)<=10 and GetUnitAbilityLevel(u,skill)==1 then
+set AiUltId[playerId]=skill
+set AiUltOrder[playerId]=0
+endif
+endif
+set u=null
+return false
+endfunction
+function AiUltOnCastLearn takes nothing returns boolean
+local integer playerId=GetPlayerId(GetOwningPlayer(GetTriggerUnit()))
+if playerId>0 and playerId<12 and AiUltId[playerId]!=0 and GetSpellAbilityId()==AiUltId[playerId]and GetSpellTargetUnit()==null then
+set AiUltOrder[playerId]=GetUnitCurrentOrder(GetTriggerUnit())
+endif
+return false
+endfunction
+function AiUltCountEnemies takes unit caster,real x,real y,real radius returns integer
+local unit u
+local integer count=0
+call GroupClear(AiX9Group)
+call GroupEnumUnitsInRange(AiX9Group,x,y,radius,null)
+loop
+set u=FirstOfGroup(AiX9Group)
+exitwhen u==null
+call GroupRemoveUnit(AiX9Group,u)
+if IsUnitType(u,UNIT_TYPE_HERO)and not IsUnitIllusion(u)and GetWidgetLife(u)>.405 and IsUnitEnemy(u,GetOwningPlayer(caster))and IsUnitVisible(u,GetOwningPlayer(caster))then
+set count=count+1
+endif
+endloop
+return count
+endfunction
+function AiUltOnOrder takes nothing returns boolean
+local unit caster=GetTriggerUnit()
+local integer playerId=GetPlayerId(GetOwningPlayer(caster))
+local real x=0.
+local real y=0.
+local integer hits
+local integer near
+local integer allies=0
+local integer other
+if playerId<1 or playerId>11 or AiUltOrder[playerId]==0 or GetIssuedOrderId()!=AiUltOrder[playerId]or not AiExpOn(17,playerId)or GetPlayerController(Player(playerId))!=MAP_CONTROL_COMPUTER then
+set caster=null
+return false
+endif
+if GetTriggerEventId()==EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER then
+set x=GetOrderPointX()
+set y=GetOrderPointY()
+endif
+if(x==0. and y==0.)or not IsUnitInRangeXY(caster,x,y,2500.)then
+set x=GetUnitX(caster)
+set y=GetUnitY(caster)
+endif
+set hits=AiUltCountEnemies(caster,x,y,550.)
+set near=AiUltCountEnemies(caster,GetUnitX(caster),GetUnitY(caster),1500.)
+set other=AiExpTeam(playerId)*6+1
+loop
+exitwhen other>AiExpTeam(playerId)*6+5
+if other!=playerId and AiPlanHeroAlive(other)and IsUnitInRangeXY(TrackedSideUnit[other],x,y,1200.)then
+set allies=allies+1
+endif
+set other=other+1
+endloop
+if ElapsedGameSeconds>AiUltBlockLast[playerId]+15. then
+set AiUltBlockStart[playerId]=ElapsedGameSeconds
+endif
+if near<=1 or GetUnitLifePercent(caster)<35. or(hits>=2 and(allies>=1 or near<=2 or hits>=3))or ElapsedGameSeconds>=AiUltBlockStart[playerId]+6. then
+set caster=null
+return false
+endif
+set AiUltBlockLast[playerId]=ElapsedGameSeconds
+call PauseUnit(caster,true)
+call IssueImmediateOrderById(caster,851972)
+call PauseUnit(caster,false)
+call AiExpHit(17,playerId)
+if ElapsedGameSeconds>=AiUltLogAt[playerId]then
+set AiUltLogAt[playerId]=ElapsedGameSeconds+10.
+call AiTelEvent("U"+AiTelTime()+" p="+I2S(playerId)+" h="+I2S(hits)+" n="+I2S(near)+" al="+I2S(allies))
+endif
+set caster=null
+return false
+endfunction
+function AiSafeRally takes unit heroUnit,integer side returns unit
+local unit baseUnit=AiPlanBaseUnit(side)
+local real heroToBase=DistanceBetweenWidgets(heroUnit,baseUnit)
+local unit best=null
+local unit tower
+local real bestDistance=99999.
+local integer index=0
+loop
+exitwhen index>=AiTowerCount[side]
+set tower=AiTower[side*24+index]
+if GetWidgetLife(tower)>.405 and DistanceBetweenWidgets(tower,baseUnit)<=heroToBase+300. and DistanceBetweenWidgets(tower,heroUnit)<bestDistance then
+set best=tower
+set bestDistance=DistanceBetweenWidgets(tower,heroUnit)
+endif
+set index=index+1
+endloop
+set baseUnit=null
+set tower=null
+return best
+endfunction
+function AiSafeProtected takes unit heroUnit,integer side returns boolean
+local integer index=0
+loop
+exitwhen index>=AiTowerCount[side]
+if GetWidgetLife(AiTower[side*24+index])>.405 and IsUnitInRange(heroUnit,AiTower[side*24+index],1000.)then
+return true
+endif
+set index=index+1
+endloop
+return false
+endfunction
+function AiSafeRelease takes integer playerId returns nothing
+if AiSafeOn[playerId]then
+set AiSafeOn[playerId]=false
+if not AiDefHeld[playerId]and not AiFightHeld[playerId]then
+set AiPlayerTimeThreshold[832+playerId]=ElapsedGameSeconds
+endif
+endif
+endfunction
+function AiSafeUpdate takes integer side returns nothing
+local integer playerId=side*6+1
+local integer other
+local integer visible
+local integer missing
+local integer allies
+local integer need
+local unit u
+local unit rally
+local boolean want
+loop
+exitwhen playerId>side*6+5
+set u=TrackedSideUnit[playerId]
+if not AiExpOn(18,playerId)or not AiPlanHeroAlive(playerId)or GetPlayerController(Player(playerId))!=MAP_CONTROL_COMPUTER or AiFightIn[playerId]or AiDefHeld[playerId]or AiPlanMode[side]==1 or not(PlayerLaneRole[playerId]==1 or PlayerLaneRole[playerId]==10)or IsHeroLowHealthOrMana(u)then
+call AiSafeRelease(playerId)
+else
+set rally=AiSafeRally(u,side)
+set want=false
+if rally!=null and not AiSafeProtected(u,side)and ElapsedGameSeconds>=AiSafeRearm[playerId]then
+set missing=AiMissingCount(side,GetUnitX(u),GetUnitY(u))
+if missing>0 then
+set visible=0
+set allies=0
+set other=1
+loop
+exitwhen other>11
+if other!=6 and other!=playerId and AiPlanHeroAlive(other)then
+if AiExpTeam(other)==side and IsUnitInRange(TrackedSideUnit[other],u,1200.)then
+set allies=allies+1
+elseif AiExpTeam(other)!=side and IsUnitInRange(TrackedSideUnit[other],u,1600.)and IsUnitVisible(TrackedSideUnit[other],AiPlanBasePlayer(side))then
+set visible=visible+1
+endif
+endif
+set other=other+1
+endloop
+set need=allies+2
+if GetUnitLifePercent(u)<50. or(AiExpOn(15,playerId)and AiPos[playerId]==1)then
+set need=need-1
+endif
+set want=visible+missing>=IMaxBJ(need,2)
+endif
+endif
+if want and not AiSafeOn[playerId]then
+set AiSafeOn[playerId]=true
+set AiSafeStart[playerId]=ElapsedGameSeconds
+if ElapsedGameSeconds>=AiSafeLogAt[playerId]then
+set AiSafeLogAt[playerId]=ElapsedGameSeconds+20.
+call AiTelEvent("V"+AiTelTime()+" s="+I2S(side)+" p="+I2S(playerId)+" mi="+I2S(missing)+" vi="+I2S(visible)+" al="+I2S(allies))
+endif
+endif
+if want then
+set AiSafeUntil[playerId]=ElapsedGameSeconds+6.
+endif
+if AiSafeOn[playerId]and rally!=null and ElapsedGameSeconds<AiSafeUntil[playerId]and ElapsedGameSeconds<AiSafeStart[playerId]+25. then
+call AiExpHit(18,playerId)
+set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerId],ElapsedGameSeconds+1.5)
+if PlayerLaneRole[playerId]==10 then
+set AiPlayerTimeThreshold[432+playerId]=0.
+endif
+if GetUnitCurrentOrder(u)<852000 and ElapsedGameSeconds>=AiSafeOrderAt[playerId]then
+set AiSafeOrderAt[playerId]=ElapsedGameSeconds+2.
+if IsUnitInRange(u,rally,900.)then
+call IssuePointOrderById(u,851983,GetUnitX(rally),GetUnitY(rally))
+else
+call IssuePointOrderById(u,851986,GetUnitX(rally),GetUnitY(rally))
+endif
+endif
+else
+if AiSafeOn[playerId]and ElapsedGameSeconds>=AiSafeStart[playerId]+25. then
+set AiSafeRearm[playerId]=ElapsedGameSeconds+15.
+endif
+call AiSafeRelease(playerId)
+endif
+endif
+set playerId=playerId+1
+endloop
+set u=null
+set rally=null
+endfunction
 function AiFightRelease takes integer playerId returns nothing
 if AiFightHeld[playerId]then
 set AiFightHeld[playerId]=false
@@ -82,6 +414,9 @@ function AiFightOrders takes integer side returns nothing
 local integer playerId=side*6+1
 local unit u
 local unit retreatTo
+if AiFightMode[side]==1 and AiFightFocus[side]!=null then
+call AiCtrlOpen(side,AiFightFocus[side])
+endif
 loop
 exitwhen playerId>side*6+5
 set u=TrackedSideUnit[playerId]
@@ -272,7 +607,7 @@ endloop
 endfunction
 function AiGankCandidate takes integer playerId,unit targetUnit returns boolean
 local unit u=TrackedSideUnit[playerId]
-local boolean ok2=AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and PlayerLaneRole[playerId]==1 and not AiDefHeld[playerId]and GetHeroLevel(u)>=2 and GetUnitLifePercent(u)>60. and GetUnitManaPercent(u)>30. and not IsUnitInRange(u,targetUnit,1300.)and AiPrimaryTargetUnit[playerId]==null
+local boolean ok2=AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and PlayerLaneRole[playerId]==1 and not AiDefHeld[playerId]and GetHeroLevel(u)>=2 and GetUnitLifePercent(u)>60. and GetUnitManaPercent(u)>30. and not IsUnitInRange(u,targetUnit,1300.)and AiPrimaryTargetUnit[playerId]==null and not AiSafeOn[playerId]
 set u=null
 return ok2
 endfunction
@@ -326,16 +661,27 @@ endloop
 set other=enemySide*6+1
 loop
 exitwhen other>enemySide*6+5
-if AiPlanHeroAlive(other)and(other==target or IsUnitInRange(TrackedSideUnit[other],targetUnit,1300.))then
+if AiPlanHeroAlive(other)and(other==target or(IsUnitVisible(TrackedSideUnit[other],AiPlanBasePlayer(side))and IsUnitInRange(TrackedSideUnit[other],targetUnit,1300.)))then
 set defense=defense+AiFightHeroPower(other,side)
 endif
 set other=other+1
+endloop
+set defense=defense+AiMissingPower(side,GetUnitX(targetUnit),GetUnitY(targetUnit))
+set AiGankCtrl=false
+set playerId=side*6+1
+loop
+exitwhen playerId>side*6+5
+set u=TrackedSideUnit[playerId]
+if AiPlanHeroAlive(playerId)and(playerId==AiGankFirst or playerId==AiGankSecond or IsUnitInRange(u,targetUnit,1300.))and AiHasDisable(GetUnitTypeId(u))and GetUnitState(u,UNIT_STATE_MANA)>=75. then
+set AiGankCtrl=true
+endif
+set playerId=playerId+1
 endloop
 set AiGankAttack=attack
 set AiGankDefense=defense
 set u=null
 set targetUnit=null
-return AiGankFirst>=0 and attackers>=2 and attack>=defense*1.6
+return AiGankFirst>=0 and attackers>=2 and attack>=defense*1.6 and(AiGankCtrl or attack>=defense*2.4 or GetUnitLifePercent(TrackedSideUnit[target])<40.)
 endfunction
 function AiGankUpdate takes integer side returns nothing
 local integer enemySide=1-side
@@ -348,6 +694,7 @@ local integer first=-1
 local integer second=-1
 local real worth
 local real bestWorth=0.
+local boolean ctrl=false
 local real attack=0.
 local real defense=0.
 local unit u
@@ -356,7 +703,7 @@ local string text
 if not AiExpOn(14,side*6+1)or ElapsedGameSeconds<90. or ElapsedGameSeconds<AiGankNext[side]or AiFightMode[side]!=0 then
 return
 endif
-if AiExpOn(11,side*6+1)and AiPlanMode[side]!=0 then
+if(AiExpOn(11,side*6+1)and AiPlanMode[side]!=0)or AiGankActive[side]then
 return
 endif
 loop
@@ -396,6 +743,7 @@ set first=AiGankFirst
 set second=AiGankSecond
 set attack=AiGankAttack
 set defense=AiGankDefense
+set ctrl=AiGankCtrl
 endif
 endif
 endif
@@ -416,24 +764,122 @@ call AiAssignHeroCounterPush(TrackedSideUnit[second],targetUnit)
 call AiExpHit(14,second)
 set text=text+" + "+GetUnitName(TrackedSideUnit[second])
 endif
-call AiTelEvent("G"+AiTelTime()+" s="+I2S(side)+" tg="+I2S(target)+" g1="+I2S(first)+" g2="+I2S(second)+" a="+I2S(R2I(attack))+" d="+I2S(R2I(defense)))
+set AiGankActive[side]=true
+set AiGankTgt[side]=targetUnit
+set AiGankG1[side]=first
+set AiGankG2[side]=second
+set AiGankEnd[side]=ElapsedGameSeconds+40.
+if not AiSmokeUse(first,targetUnit)and second>=0 then
+call AiSmokeUse(second,targetUnit)
+endif
+call AiTelEvent("G"+AiTelTime()+" s="+I2S(side)+" tg="+I2S(target)+" g1="+I2S(first)+" g2="+I2S(second)+" a="+I2S(R2I(attack))+" d="+I2S(R2I(defense))+" c="+AiTelBoolStr(ctrl))
 call AiGankAnnounce(side,text+" -> "+GetUnitName(targetUnit))
 set u=null
+set targetUnit=null
+endfunction
+function AiGankRecall takes integer side,integer playerId returns nothing
+if playerId>=0 and AiPlanHeroAlive(playerId)and PlayerLaneRole[playerId]==9 and PlayerLaneRole[272+playerId]!=0 then
+call AiAssignHeroLanePush(TrackedSideUnit[playerId],AiPlanLaneTarget(side,PlayerLaneRole[64+playerId]))
+endif
+endfunction
+function AiGankWatch takes integer side returns nothing
+local unit targetUnit=AiGankTgt[side]
+local integer enemySide=1-side
+local integer other
+local integer playerId
+local real attack=0.
+local real defense=0.
+local boolean close=false
+local string why=""
+if not AiGankActive[side]then
+return
+endif
+if ElapsedGameSeconds>AiGankEnd[side]or targetUnit==null or GetWidgetLife(targetUnit)<=.405 then
+set why="end"
+elseif IsUnitVisible(targetUnit,AiPlanBasePlayer(side))then
+set playerId=side*6+1
+loop
+exitwhen playerId>side*6+5
+if AiPlanHeroAlive(playerId)and(IsUnitInRange(TrackedSideUnit[playerId],targetUnit,1300.)or((playerId==AiGankG1[side]or playerId==AiGankG2[side])and PlayerLaneRole[playerId]==9 and PlayerLaneRole[272+playerId]!=0))then
+set attack=attack+AiFightHeroPower(playerId,side)
+if IsUnitInRange(TrackedSideUnit[playerId],targetUnit,700.)then
+set close=true
+endif
+endif
+set playerId=playerId+1
+endloop
+set other=enemySide*6+1
+loop
+exitwhen other>enemySide*6+5
+if AiPlanHeroAlive(other)and(TrackedSideUnit[other]==targetUnit or(IsUnitVisible(TrackedSideUnit[other],AiPlanBasePlayer(side))and IsUnitInRange(TrackedSideUnit[other],targetUnit,1300.)))then
+set defense=defense+AiFightHeroPower(other,side)
+endif
+set other=other+1
+endloop
+set defense=defense+AiMissingPower(side,GetUnitX(targetUnit),GetUnitY(targetUnit))
+if close then
+call AiCtrlOpen(side,targetUnit)
+endif
+if not close and AiFightTowerPower(enemySide,GetUnitX(targetUnit),GetUnitY(targetUnit))>0. and GetUnitLifePercent(targetUnit)>=35. then
+set why="tower"
+elseif defense*1.3>attack then
+set why="help"
+endif
+endif
+if why!="" then
+set AiGankActive[side]=false
+call AiTelEvent("Z"+AiTelTime()+" s="+I2S(side)+" r="+why)
+call AiGankRecall(side,AiGankG1[side])
+call AiGankRecall(side,AiGankG2[side])
+if why!="end" then
+call AiGankAnnounce(side,"called off ("+why+")")
+call AiExpHit(14,side*6+1)
+endif
+endif
 set targetUnit=null
 endfunction
 function AiCombatTick takes nothing returns nothing
 if ElapsedGameSeconds<5. or not AiPlanReady then
 return
 endif
+call AiSeenUpdate(0)
+call AiSeenUpdate(1)
 call AiFightUpdate(0)
 call AiFightUpdate(1)
+call AiGankWatch(0)
+call AiGankWatch(1)
 set AiCombatCounter=AiCombatCounter+1
-if AiCombatCounter>=4 then
+if AiCombatCounter==2 then
+call AiSafeUpdate(0)
+call AiSafeUpdate(1)
+elseif AiCombatCounter>=4 then
 set AiCombatCounter=0
 call AiGankUpdate(0)
 call AiGankUpdate(1)
+call AiSafeUpdate(0)
+call AiSafeUpdate(1)
+call AiSmokeBuy(0)
+call AiSmokeBuy(1)
 endif
 endfunction
 function AiCombatInit takes nothing returns nothing
+local trigger t=CreateTrigger()
+local trigger t2=CreateTrigger()
+local trigger t3=CreateTrigger()
+local integer playerId=1
+loop
+exitwhen playerId>11
+call TriggerRegisterPlayerUnitEvent(t,Player(playerId),EVENT_PLAYER_HERO_SKILL,null)
+call TriggerRegisterPlayerUnitEvent(t2,Player(playerId),EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER,null)
+call TriggerRegisterPlayerUnitEvent(t2,Player(playerId),EVENT_PLAYER_UNIT_ISSUED_ORDER,null)
+call TriggerRegisterPlayerUnitEvent(t3,Player(playerId),EVENT_PLAYER_UNIT_SPELL_CAST,null)
+set playerId=playerId+1
+endloop
+call TriggerAddCondition(t,Condition(function AiUltOnLearn))
+call TriggerAddCondition(t2,Condition(function AiUltOnOrder))
+call TriggerAddCondition(t3,Condition(function AiUltOnCastLearn))
+set t=null
+set t2=null
+set t3=null
 call TimerStart(CreateTimer(),.5,true,function AiCombatTick)
 endfunction
