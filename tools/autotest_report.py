@@ -26,12 +26,12 @@ EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 
                12: "X12 strength counts net worth", 13: "X13 team fight: commit or disengage, focus",
                14: "X14 gank planner: control, smoke, call-off", 15: "X15 positions 1-5 (carry first)",
                16: "X16 leave a human's lane alone", 17: "X17 disable first, hold AoE ults",
-               18: "X18 fall back from unseen enemies", 19: "X19 no idle pacing in lane",
+               19: "X19 no idle pacing in lane",
                20: "X20 press an advantage: push", 21: "X21 teleport instead of long walks",
                22: "X22 siege: clear the wave, hit the building",
                23: "X23 heal only when threatened"}
 PLAN_MODES = {0: "farm", 1: "group push", 2: "defend"}
-PLAN_WHY = {1: "strength lead", 2: "numbers lead", 3: "late game", 4: "enemy dead", 5: "gold lead", 7: "enemy push"}
+PLAN_WHY = {1: "strength lead", 2: "numbers lead", 3: "late game", 4: "enemy dead", 5: "gold lead", 6: "grouping level", 7: "enemy push"}
 AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}
 STUCK_SNAPSHOTS = 4          # same spot for this many consecutive 30 s snapshots (= 90 s+)
 STUCK_RADIUS = 150
@@ -225,7 +225,7 @@ class Run:
         heroes = {t: sorted(s[-1].get("n", "?") for p, s in self.by_player.items() if team_of(p) == t and s[-1].get("c") == 1)
                   for t in (0, 1)}
         result = "no result" if not self.end else "draw" if winner is None else "new" if winner == new else "old"
-        return {"new_side": new, "result": result, "time": self.duration,
+        return {"new_side": new, "result": result, "time": self.duration, "lineup": self.header.get("lu"),
                 "kills": (int(stats[new]["k"]), int(stats[old]["k"])),
                 "earned": (int(stats[new]["ea"]), int(stats[old]["ea"])),
                 "last_hits": (int(stats[new]["cs"]), int(stats[old]["cs"])),
@@ -284,7 +284,8 @@ def report(run, prev=None):
                 f"- buildings lost new : original = {m['buildings_lost'][0]} : {m['buildings_lost'][1]}",
                 f"- gold earned new : original = {m['earned'][0]} : {m['earned'][1]}; "
                 f"last hits {m['last_hits'][0]} : {m['last_hits'][1]}",
-                f"- heroes: {', '.join(m['heroes'][new_side])}"
+                f"- heroes" + (f" (lineup {m['lineup'] + 1})" if isinstance(m["lineup"], int) else "")
+                + f": {', '.join(m['heroes'][new_side])}"
                 + ("" if m["mirrored"] else f"  **(not mirrored: {TEAMS[1 - new_side]} had {', '.join(m['heroes'][1 - new_side])})**"),
                 ""]
     out += ["## Teams", "", "| at | side | K | D | A | CS | deny | neutrals | avg lvl | net worth |", "|---|---|---|---|---|---|---|---|---|---|"]
@@ -386,7 +387,7 @@ def report(run, prev=None):
             out.append(f"- {TEAMS[team]}: {sum(1 for r in run.teleports if r.get('s') == team)}")
         out.append("")
     if run.ult_holds or run.fallbacks:
-        out += ["## Spells and safety (X17 AoE ultimates held for a better moment, X18 fall-backs from unseen enemies)", ""]
+        out += ["## Spells and safety (X17 AoE ultimates held for a better moment, X18 fall-backs from unseen enemies, r14 and older)", ""]
         for team in (0, 1):
             holds = sum(1 for r in run.ult_holds if team_of(r.get("p", 0)) == team)
             falls = sum(1 for r in run.fallbacks if r.get("s") == team)
@@ -451,7 +452,8 @@ def match_record(paths):
         m = Run(path).match()
         if m:
             games.append(m)
-            rows.append(f"| {os.path.basename(os.path.dirname(path)) or path} | {TEAMS[m['new_side']]} | {m['result']} | "
+            lineup = m["lineup"] + 1 if isinstance(m["lineup"], int) else "-"
+            rows.append(f"| {os.path.basename(os.path.dirname(path)) or path} | {lineup} | {m['result']} | "
                         f"{m['time'] // 60}:{m['time'] % 60:02d} | {m['kills'][0]} : {m['kills'][1]} | "
                         f"{m['buildings_lost'][0]} : {m['buildings_lost'][1]} | {'yes' if m['shutout'] else 'no'} |"
                         + ("" if m["mirrored"] else " heroes not mirrored |"))
@@ -461,7 +463,7 @@ def match_record(paths):
     won = sum(1 for g in decided if g["result"] == "new")
     shutouts = sum(1 for g in games if g["shutout"])
     out = ["# New AI vs original AI", "",
-           "| run | new AI side | winner | time | kills new : old | buildings lost new : old | shutout |",
+           "| run | lineup | winner | time | kills new : old | buildings lost new : old | shutout |",
            "|---|---|---|---|---|---|---|", *rows, "",
            f"New AI record: {won}-{len(decided) - won} ({len(games) - len(decided)} without a result), "
            f"{shutouts} shutout{'s' if shutouts != 1 else ''} (won without losing a building)."]

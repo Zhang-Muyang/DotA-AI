@@ -7,7 +7,7 @@ Usage:
          build/pmv/<base name>-<label>-autotest.w3x   unattended A/B game (see README)
          build/pmv/<base name>-<label>-safe.w3x       like autotest, but every experiment off (baseline)
          build/pmv/<base name>-<label>-match.w3x      unattended match: new AI (Sentinel) vs original PMV AI (Scourge),
-                                                      both teams with the same fixed heroes (--lineup)
+                                                      both teams with the same heroes, one of 5 lineups at random (--lineup)
   python3 tools/pmv_build.py --label L --publish -m "notes"   also publish the built maps as a GitHub prerelease
   python3 tools/pmv_build.py --remap READABLE.j     regenerate pmv/names.json (readable -> PMV names)
 
@@ -265,9 +265,13 @@ def replace_once(text, old, new, count=1, where="script"):
 
 
 VARIANTS = {"": "normal", "-autotest": "autotest", "-safe": "safe", "-match": "match"}
-# Default match lineup (positions 1-5; a 4v4 game uses the first four): Sven, Lina, Sand King, Crystal Maiden,
-# Shadow Shaman. All have a disable the base AI casts, none needs special AI handling.
-MATCH_LINEUP = ("H001", "H004", "U00K", "Hjai", "Orkn")
+# Match lineups (positions 1-5; a 4v4 game uses the first four). Each game picks one at random and both teams play it.
+# Every hero has a disable the base AI casts. 1 Sven, Lina, Sand King, Crystal Maiden, Shadow Shaman;
+# 2 Luna, Dragon Knight, Earthshaker, Vengeful Spirit, Witch Doctor; 3 Skeleton King, Mirana, Tidehunter, Jakiro, Bane;
+# 4 Phantom Lancer, Storm Spirit, Axe, Ogre Magi, Centaur Warchief; 5 Drow Ranger, Doom, Pudge, Windrunner, Necrolyte.
+MATCH_LINEUPS = (("H001", "H004", "U00K", "Hjai", "Orkn"), ("E005", "Hlgr", "Otch", "Hvwd", "E01A"),
+                 ("NC00", "N01V", "Ofar", "E00P", "Oshd"), ("Ogrh", "H00S", "Opgh", "Hmkg", "H000"),
+                 ("Nbrn", "UC42", "U00F", "N0EG", "U00E"))
 BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget"), ("teamplay.j", "SpawnCreepWavesForClearedLanes"),
           ("strategy_a.j", "SelectLaneForScourgeHero"), ("strategy_b.j", "RunAiMainPeriodicLoop"),
           ("combat.j", "RunAiMainPeriodicLoop"), ("poke.j", "main")]   # (pmv/ file, insert before this function)
@@ -284,16 +288,19 @@ def disabler_types(text, tr):
     return types
 
 
-def lineup_code(text, tr, lineup):
-    """JASS that fills AiMatchLineup; every hero must be one of the base map's heroes."""
+def lineup_code(text, tr, lineups):
+    """JASS that fills AiMatchLineup (5 slots per lineup); every hero must be one of the base map's heroes."""
     heroes = set(re.findall(r"^set %s\[\d+\]='(\w{4})'" % re.escape(tr.globals["RestrictedTechId"]), text, re.M))
-    unknown = [h for h in lineup if h not in heroes]
-    if unknown or not 1 <= len(lineup) <= 5:
-        raise ValueError(f"match lineup must be 1-5 hero ids of the base map; unknown: {unknown}")
-    return "".join(f"set AiMatchLineup[{i}]='{h}'\n" for i, h in enumerate(lineup))
+    code = [f"set AiMatchSets={len(lineups)}\n"]
+    for n, lineup in enumerate(lineups):
+        unknown = [h for h in lineup if h not in heroes]
+        if unknown or not 1 <= len(lineup) <= 5:
+            raise ValueError(f"match lineup {n + 1} must be 1-5 hero ids of the base map; unknown: {unknown}")
+        code += [f"set AiMatchLineup[{n * 5 + i}]='{h}'\n" for i, h in enumerate(lineup)]
+    return "".join(code)
 
 
-def patch(script, names, build_label, variant, lineup=MATCH_LINEUP):
+def patch(script, names, build_label, variant, lineups=MATCH_LINEUPS):
     tr = Translator(names)
     text = script.decode("latin-1").replace("\r", "\n")
     globals_block = open(os.path.join(PMV_DIR, "globals.j")).read().replace("@@BUILD@@", build_label)
@@ -303,7 +310,7 @@ def patch(script, names, build_label, variant, lineup=MATCH_LINEUP):
         globals_block = replace_once(globals_block, "constant boolean AutoTestAllOff=false", "constant boolean AutoTestAllOff=true")
     if variant == "match":
         globals_block = replace_once(globals_block, "constant boolean AutoTestMatch=false", "constant boolean AutoTestMatch=true")
-    core = open(os.path.join(PMV_DIR, "core.j")).read().replace("@@LINEUP@@\n", lineup_code(text, tr, lineup))
+    core = open(os.path.join(PMV_DIR, "core.j")).read().replace("@@LINEUP@@\n", lineup_code(text, tr, lineups))
     text = replace_once(text, "\nendglobals\n", "\n" + tr(globals_block) + "endglobals\n")
     text = text.replace("\nendglobals\n", "\nendglobals\n" + tr(core), 1)
     disablers = " or ".join(f"typeId=='{t}'" for t in disabler_types(text, tr))
@@ -456,7 +463,7 @@ EXPERIMENT_NOTES = """| id | change |
 | X4 | nearby heroes are weighted by level and HP in the retreat threat count |
 | X6 | timed last-hit/deny: learned damage per creep type, attack timed with lead time and incoming damage; v3 holds in range while waiting |
 | X7 | below 35% mana, no harass spells unless the target can be killed |
-| X8 | team plan: farm in lanes by default; group to push when the team has a numbers or level/item advantage (or late game), spread again when it is gone |
+| X8 | team plan: farm early; group to push from the base AI's grouping level (10-15) unless clearly weaker, or on a numbers or level/item advantage (or late game); spread again when it is gone |
 | X9 | v3: defend the threatened building with just the heroes needed (nearest first, teleport), poke while gathering, all-in on high ground, concede a hopeless outer tower; no lone teleports into a stronger group |
 | X11 | one team plan for ganks, jungling and Roshan (running trips are called off when the plan changes); Scourge Roshan uses its own score |
 | X12 | team strength, top farmer and threat weights count net worth (gold + item cost), not only levels |
@@ -465,7 +472,6 @@ EXPERIMENT_NOTES = """| id | change |
 | X15 | positions 1-5 from hero role + net worth; supports give farm to cores; `-core` / `-support` / `-flex` |
 | X16 | while farming, AI leave a human ally's lane (and its last hits) to the human; pushes and fights unchanged |
 | X17 | disable first on the focus / gank target; AoE ultimates held until they can catch 2+ heroes |
-| X18 | (off by default) remember where enemies were last seen; fall back to the tower when unseen enemies could gank |
 | X19 | no idle pacing: hold position instead of the base AI's random steps while laning |
 | X20 | press an advantage: group push when an enemy hero is dead for 20+ s more, or on a 15% net worth lead |
 | X21 | teleport instead of long walks (lane changes, defence, fountain to lane) |
@@ -556,8 +562,8 @@ def main():
     p.add_argument("--publish", action="store_true", help="publish the built maps as a GitHub prerelease")
     p.add_argument("--upload", action="store_true", help="push the built maps to the test-builds branch (git only)")
     p.add_argument("-m", "--message", default="", help="notes for --publish / --upload")
-    p.add_argument("--lineup", default=",".join(MATCH_LINEUP),
-                   help="match map heroes, comma-separated unit ids, positions 1-5 (default: %(default)s)")
+    p.add_argument("--lineup", default=";".join(",".join(l) for l in MATCH_LINEUPS),
+                   help="match map lineups: ';' between lineups, ',' between unit ids, positions 1-5 (default: %(default)s)")
     a = p.parse_args()
     import hashlib
     base = open(a.base, "rb").read()
@@ -576,7 +582,7 @@ def main():
     built = []
     for suffix, variant in VARIANTS.items():
         label = a.label + suffix
-        new_script = patch(script, names, f"pmv1.42-{label}", variant, tuple(a.lineup.split(",")))
+        new_script = patch(script, names, f"pmv1.42-{label}", variant, [tuple(l.split(",")) for l in a.lineup.split(";")])
         errors = pjass_errors(new_script)
         if errors is not None and errors != base_errors:
             sys.exit(f"pjass: new errors compared with the base script:\n" + "\n".join(sorted(set(errors) - set(base_errors))))

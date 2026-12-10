@@ -3,6 +3,8 @@ constant boolean AutoTestAllOff=false
 constant boolean AutoTestMatch=false
 integer AiMatchNewSide=-1
 integer array AiMatchLineup
+integer AiMatchSet=0
+integer AiMatchSets=1
 constant string AutoTestModeCommand="ap"
 constant string AiTelFile="DotA-AI\\telemetry.txt"
 constant string AiTelBuild="@@BUILD@@"
@@ -105,12 +107,6 @@ integer array AiUltOrder
 real array AiUltBlockStart
 real array AiUltBlockLast
 real array AiUltLogAt
-boolean array AiSafeOn
-real array AiSafeUntil
-real array AiSafeStart
-real array AiSafeOrderAt
-real array AiSafeLogAt
-real array AiSafeRearm
 real array AiSmokeNext
 real array AiEarned
 real array AiNwPrev

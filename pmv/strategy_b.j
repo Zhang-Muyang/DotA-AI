@@ -190,6 +190,12 @@ if mode==0 and oldMode>=1 then
 call AiPlanSpread(side)
 endif
 endfunction
+function AiPlanGroupLevel takes integer side returns integer
+if side==0 then
+return IMaxBJ(AiHeroLevelThresholdA,6)
+endif
+return IMaxBJ(AiHeroLevelThresholdB,6)
+endfunction
 function AiPlanUpdate takes integer side returns nothing
 local integer playerId=1
 local integer ourAlive=0
@@ -257,6 +263,10 @@ elseif ElapsedGameSeconds>=2100. and ourAlive>=enemyAlive and ourPower>=enemyPow
 set want=1
 set reason=3
 endif
+endif
+if want==0 and AiExpOn(8,side*6+1)and ourAlive>=2 and ourAlive>=enemyAlive and ourPower>=enemyPower*.85 and ourLevels>=AiPlanGroupLevel(side)*ourCount then
+set want=1
+set reason=6
 endif
 if want==0 and AiExpOn(20,side*6+1)and ElapsedGameSeconds>=300. then
 if enemyDeadLong>=1 and ourAlive>=2 and ourAlive>=enemyAlive+1 then

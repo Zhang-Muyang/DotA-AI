@@ -158,7 +158,7 @@ set AiCtrlNext[side]=ElapsedGameSeconds+1.
 loop
 exitwhen playerId>side*6+5
 set u=TrackedSideUnit[playerId]
-if AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and not AiSafeOn[playerId]and not AiFightHeld[playerId]and AiHasDisable(GetUnitTypeId(u))and GetUnitState(u,UNIT_STATE_MANA)>=75. and GetUnitCurrentOrder(u)<852000 and IsUnitInRange(u,targetUnit,800.)then
+if AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and  not AiFightHeld[playerId]and AiHasDisable(GetUnitTypeId(u))and GetUnitState(u,UNIT_STATE_MANA)>=75. and GetUnitCurrentOrder(u)<852000 and IsUnitInRange(u,targetUnit,800.)then
 if AiCastOffensiveSpellByHeroType(u,targetUnit,false)then
 set AiCtrlNext[side]=ElapsedGameSeconds+2.5
 call AiExpHit(17,playerId)
@@ -313,124 +313,6 @@ call AiTelEvent("U"+AiTelTime()+" p="+I2S(playerId)+" h="+I2S(hits)+" n="+I2S(ne
 endif
 set caster=null
 return false
-endfunction
-function AiSafeRally takes unit heroUnit,integer side returns unit
-local unit baseUnit=AiPlanBaseUnit(side)
-local real heroToBase=DistanceBetweenWidgets(heroUnit,baseUnit)
-local unit best=null
-local unit tower
-local real bestDistance=99999.
-local integer index=0
-loop
-exitwhen index>=AiTowerCount[side]
-set tower=AiTower[side*24+index]
-if GetWidgetLife(tower)>.405 and DistanceBetweenWidgets(tower,baseUnit)<=heroToBase+300. and DistanceBetweenWidgets(tower,heroUnit)<bestDistance then
-set best=tower
-set bestDistance=DistanceBetweenWidgets(tower,heroUnit)
-endif
-set index=index+1
-endloop
-set baseUnit=null
-set tower=null
-return best
-endfunction
-function AiSafeProtected takes unit heroUnit,integer side returns boolean
-local integer index=0
-loop
-exitwhen index>=AiTowerCount[side]
-if GetWidgetLife(AiTower[side*24+index])>.405 and IsUnitInRange(heroUnit,AiTower[side*24+index],1000.)then
-return true
-endif
-set index=index+1
-endloop
-return false
-endfunction
-function AiSafeRelease takes integer playerId returns nothing
-if AiSafeOn[playerId]then
-set AiSafeOn[playerId]=false
-if not AiDefHeld[playerId]and not AiFightHeld[playerId]then
-set AiPlayerTimeThreshold[832+playerId]=ElapsedGameSeconds
-endif
-endif
-endfunction
-function AiSafeUpdate takes integer side returns nothing
-local integer playerId=side*6+1
-local integer other
-local integer visible
-local integer missing
-local integer allies
-local integer need
-local unit u
-local unit rally
-local boolean want
-loop
-exitwhen playerId>side*6+5
-set u=TrackedSideUnit[playerId]
-if not AiExpOn(18,playerId)or not AiPlanHeroAlive(playerId)or GetPlayerController(Player(playerId))!=MAP_CONTROL_COMPUTER or AiFightIn[playerId]or AiDefHeld[playerId]or AiPlanMode[side]==1 or not(PlayerLaneRole[playerId]==1 or PlayerLaneRole[playerId]==10)or IsHeroLowHealthOrMana(u)then
-call AiSafeRelease(playerId)
-else
-set rally=AiSafeRally(u,side)
-set want=false
-if rally!=null and not AiSafeProtected(u,side)and ElapsedGameSeconds>=AiSafeRearm[playerId]then
-set missing=AiMissingCount(side,GetUnitX(u),GetUnitY(u))
-if missing>0 then
-set visible=0
-set allies=0
-set other=1
-loop
-exitwhen other>11
-if other!=6 and other!=playerId and AiPlanHeroAlive(other)then
-if AiExpTeam(other)==side and IsUnitInRange(TrackedSideUnit[other],u,1200.)then
-set allies=allies+1
-elseif AiExpTeam(other)!=side and IsUnitInRange(TrackedSideUnit[other],u,1600.)and IsUnitVisible(TrackedSideUnit[other],AiPlanBasePlayer(side))then
-set visible=visible+1
-endif
-endif
-set other=other+1
-endloop
-set need=allies+2
-if GetUnitLifePercent(u)<50. or(AiExpOn(15,playerId)and AiPos[playerId]==1)then
-set need=need-1
-endif
-set want=visible+missing>=IMaxBJ(need,2)
-endif
-endif
-if want and not AiSafeOn[playerId]then
-set AiSafeOn[playerId]=true
-set AiSafeStart[playerId]=ElapsedGameSeconds
-if ElapsedGameSeconds>=AiSafeLogAt[playerId]then
-set AiSafeLogAt[playerId]=ElapsedGameSeconds+20.
-call AiTelEvent("V"+AiTelTime()+" s="+I2S(side)+" p="+I2S(playerId)+" mi="+I2S(missing)+" vi="+I2S(visible)+" al="+I2S(allies))
-endif
-endif
-if want then
-set AiSafeUntil[playerId]=ElapsedGameSeconds+6.
-endif
-if AiSafeOn[playerId]and rally!=null and ElapsedGameSeconds<AiSafeUntil[playerId]and ElapsedGameSeconds<AiSafeStart[playerId]+25. then
-call AiExpHit(18,playerId)
-set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerId],ElapsedGameSeconds+1.5)
-if PlayerLaneRole[playerId]==10 then
-set AiPlayerTimeThreshold[432+playerId]=0.
-endif
-if GetUnitCurrentOrder(u)<852000 and ElapsedGameSeconds>=AiSafeOrderAt[playerId]then
-set AiSafeOrderAt[playerId]=ElapsedGameSeconds+2.
-if IsUnitInRange(u,rally,900.)then
-call IssuePointOrderById(u,851983,GetUnitX(rally),GetUnitY(rally))
-else
-call IssuePointOrderById(u,851986,GetUnitX(rally),GetUnitY(rally))
-endif
-endif
-else
-if AiSafeOn[playerId]and ElapsedGameSeconds>=AiSafeStart[playerId]+25. then
-set AiSafeRearm[playerId]=ElapsedGameSeconds+15.
-endif
-call AiSafeRelease(playerId)
-endif
-endif
-set playerId=playerId+1
-endloop
-set u=null
-set rally=null
 endfunction
 function AiFightRelease takes integer playerId returns nothing
 if AiFightHeld[playerId]then
@@ -650,7 +532,7 @@ endloop
 endfunction
 function AiGankCandidate takes integer playerId,unit targetUnit returns boolean
 local unit u=TrackedSideUnit[playerId]
-local boolean ok2=AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and PlayerLaneRole[playerId]==1 and not AiDefHeld[playerId]and GetHeroLevel(u)>=2 and GetUnitLifePercent(u)>60. and GetUnitManaPercent(u)>30. and not IsUnitInRange(u,targetUnit,1300.)and AiPrimaryTargetUnit[playerId]==null and not AiSafeOn[playerId]
+local boolean ok2=AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and PlayerLaneRole[playerId]==1 and not AiDefHeld[playerId]and GetHeroLevel(u)>=2 and GetUnitLifePercent(u)>60. and GetUnitManaPercent(u)>30. and not IsUnitInRange(u,targetUnit,1300.)and AiPrimaryTargetUnit[playerId]==null
 set u=null
 return ok2
 endfunction
@@ -895,14 +777,10 @@ call AiGankWatch(0)
 call AiGankWatch(1)
 set AiCombatCounter=AiCombatCounter+1
 if AiCombatCounter==2 then
-call AiSafeUpdate(0)
-call AiSafeUpdate(1)
 elseif AiCombatCounter>=4 then
 set AiCombatCounter=0
 call AiGankUpdate(0)
 call AiGankUpdate(1)
-call AiSafeUpdate(0)
-call AiSafeUpdate(1)
 endif
 endfunction
 function AiCombatInit takes nothing returns nothing

@@ -5,7 +5,7 @@ endif
 return 0
 endfunction
 function AiExpIsKnown takes integer expId returns boolean
-return expId==1 or expId==2 or expId==4 or expId==6 or expId==7 or expId==8 or expId==9 or expId==11 or expId==12 or expId==13 or expId==14 or expId==15 or expId==16 or expId==17 or expId==18 or expId==19 or expId==20 or expId==21 or expId==22 or expId==23
+return expId==1 or expId==2 or expId==4 or expId==6 or expId==7 or expId==8 or expId==9 or expId==11 or expId==12 or expId==13 or expId==14 or expId==15 or expId==16 or expId==17 or expId==19 or expId==20 or expId==21 or expId==22 or expId==23
 endfunction
 function AiExpName takes integer expId returns string
 if expId==1 then
@@ -36,8 +36,6 @@ elseif expId==16 then
 return "X16 leave a human's lane alone"
 elseif expId==17 then
 return "X17 disable first, hold AoE ults"
-elseif expId==18 then
-return "X18 fall back from unseen enemies"
 elseif expId==19 then
 return "X19 no idle pacing in lane"
 elseif expId==20 then
@@ -231,7 +229,7 @@ function AiTelABMode takes nothing returns string
 if not AutoTestEnabled then
 return "both"
 elseif AutoTestMatch then
-return "match new="+I2S(AiMatchNewSide)
+return "match new="+I2S(AiMatchNewSide)+" lu="+I2S(AiMatchSet)
 elseif AutoTestAllOff then
 return "off"
 endif
@@ -293,7 +291,7 @@ call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"|cffffcc00"+AiExpName(expId)+
 endif
 set expId=expId+1
 endloop
-call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|8|9|11-23|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
+call DisplayTimedTextToPlayer(whichPlayer,0,0,20.,"-aix <1|2|4|6|7|8|9|11-17|19-23|all> <on|off> [s|c]   telemetry: "+AiTelBoolStr(AiTelEnabled))
 endfunction
 function AiExpCommand takes nothing returns boolean
 local string text=StringCase(GetEventPlayerChatString(),false)
@@ -315,7 +313,7 @@ set firstId=S2I(target)
 set lastId=firstId
 endif
 if(mode!="on" and mode!="off")or(target!="all" and not AiExpIsKnown(firstId))then
-call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|8|9|11-23|all> <on|off> [s|c]")
+call DisplayTimedTextToPlayer(GetTriggerPlayer(),0,0,20.,"usage: -aix <1|2|4|6|7|8|9|11-17|19-23|all> <on|off> [s|c]")
 return false
 endif
 set expId=firstId
@@ -443,10 +441,20 @@ endloop
 if matchCount>4 then
 return 0
 endif
-return AiMatchLineup[matchCount]
+return AiMatchLineup[AiMatchSet*5+matchCount]
 endfunction
 function AiMatchAnnounce takes nothing returns boolean
-call DisplayTimedTextToPlayer(GetLocalPlayer(),0,0,30.,"|cffffcc00AI match:|r new AI (experiments on, X18 off) = "+AiMatchSideName(AiMatchNewSide)+", original PMV AI = "+AiMatchSideName(1-AiMatchNewSide)+". Both teams get the same heroes. -nw shows gold.")
+local string heroes=""
+local integer i=0
+loop
+exitwhen i>4
+if AiMatchLineup[AiMatchSet*5+i]!=0 then
+set heroes=heroes+GetObjectName(AiMatchLineup[AiMatchSet*5+i])+" "
+endif
+set i=i+1
+endloop
+call DisplayTimedTextToPlayer(GetLocalPlayer(),0,0,30.,"|cffffcc00AI match lineup "+I2S(AiMatchSet+1)+"/"+I2S(AiMatchSets)+":|r "+heroes)
+call DisplayTimedTextToPlayer(GetLocalPlayer(),0,0,30.,"|cffffcc00AI match:|r new AI (all experiments) = "+AiMatchSideName(AiMatchNewSide)+", original PMV AI = "+AiMatchSideName(1-AiMatchNewSide)+". Both teams get the same heroes. -nw shows gold.")
 call DestroyTrigger(GetTriggeringTrigger())
 return false
 endfunction
@@ -454,6 +462,7 @@ function AiMatchInit takes nothing returns nothing
 local trigger t=CreateTrigger()
 set AiMatchNewSide=0
 @@LINEUP@@
+set AiMatchSet=GetRandomInt(0,AiMatchSets-1)
 call TriggerRegisterTimerEvent(t,5.,false)
 call TriggerAddCondition(t,Condition(function AiMatchAnnounce))
 set t=null
@@ -473,8 +482,6 @@ set AiExpEnabled[expId*2]=true
 set AiExpEnabled[expId*2+1]=true
 set expId=expId+1
 endloop
-set AiExpEnabled[36]=false
-set AiExpEnabled[37]=false
 call ExecuteFunc("AiLhInit")
 call ExecuteFunc("AiPlanInit")
 call ExecuteFunc("AiCombatInit")
