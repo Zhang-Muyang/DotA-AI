@@ -1,5 +1,8 @@
 constant boolean AutoTestEnabled=false
 constant boolean AutoTestAllOff=false
+constant boolean AutoTestMatch=false
+integer AiMatchNewSide=-1
+integer array AiMatchLineup
 constant string AutoTestModeCommand="ap"
 constant string AiTelFile="DotA-AI\\telemetry.txt"
 constant string AiTelBuild="@@BUILD@@"

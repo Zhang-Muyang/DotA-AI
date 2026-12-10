@@ -5,6 +5,8 @@ Usage:
   python3 tools/autotest_report.py collect --wc3 "<Warcraft III folder>"   # copy telemetry + LastReplay, then report
   python3 tools/autotest_report.py report [telemetry.txt] [--prev other.txt]
       (no file: the newest run under build/autotest/, compared with the run before it)
+  python3 tools/autotest_report.py match [telemetry.txt ...]
+      new AI vs original AI record over every collected `-match` game (or the given files)
 
 The Warcraft III folder can also be given with the WC3_DIR environment variable.
 Collected runs go to build/autotest/<YYYYmmdd-HHMMSS>/ (git-ignored): telemetry.txt, LastReplay.w3g, report.md.
@@ -207,6 +209,24 @@ class Run:
                 found.append((pid, first.get("n", "?"), first["t"]))
         return found
 
+    def match(self):
+        """New-vs-original summary of a `-match` game, or None for other builds."""
+        new = self.header.get("new")
+        if self.header.get("ab") != "match" or new not in (0, 1):
+            return None
+        old = 1 - new
+        winner = {1: 0, 2: 1}.get(self.end.get("w")) if self.end else None
+        stats = self.team_stats()
+        lost = {t: sum(1 for b in self.buildings if b.get("o") == (0 if t == 0 else 6)) for t in (0, 1)}
+        heroes = {t: sorted(s[-1].get("n", "?") for p, s in self.by_player.items() if team_of(p) == t and s[-1].get("c") == 1)
+                  for t in (0, 1)}
+        result = "no result" if not self.end else "draw" if winner is None else "new" if winner == new else "old"
+        return {"new_side": new, "result": result, "time": self.duration,
+                "kills": (int(stats[new]["k"]), int(stats[old]["k"])),
+                "buildings_lost": (lost[new], lost[old]),
+                "shutout": result == "new" and lost[new] == 0,
+                "mirrored": heroes[0] == heroes[1] and bool(heroes[0]), "heroes": heroes}
+
     def problems(self):
         n = (len(self.thread_aborts()) + (len(self.human_heroes()) if self.header.get("at") == 1 else 0) + len(self.global_thread_aborts()) + len(self.stuck())
              + len(self.flapping()) + (0 if self.end else 1))
@@ -231,7 +251,10 @@ def report(run, prev=None):
     else:
         result = "**no END record**: the game crashed, was left early, or is still running"
     ab = h.get("ab")
-    if ab is not None:
+    if ab == "match" and new_side in (0, 1):
+        new_logic = (f"match: every experiment on for {TEAMS[new_side]}, original PMV AI for {TEAMS[1 - new_side]}, "
+                     "both teams with the same heroes")
+    elif ab is not None:
         new_logic = {"split": "each experiment on for one random side (see the experiments table)",
                      "off": "every experiment off (safe baseline build)", "both": "every experiment on for both sides"}.get(ab, ab)
     else:
@@ -245,6 +268,17 @@ def report(run, prev=None):
     ai = run.ai_counts()
     if h.get("at") == 1 and ai[0] != ai[1]:
         out += [f"**Uneven teams: {ai[0]} Sentinel AI vs {ai[1]} Scourge AI. The A/B comparison is unfair for this game.**", ""]
+    m = run.match()
+    if m:
+        verdict = {"new": "**new AI won**" + (" without losing a building (shutout)" if m["shutout"] else ""),
+                   "old": "**original AI won**", "draw": "draw (time limit)", "no result": "no result"}[m["result"]]
+        out += ["## Match: new AI vs original AI", "",
+                f"- result: {verdict}",
+                f"- hero kills new : original = {m['kills'][0]} : {m['kills'][1]}",
+                f"- buildings lost new : original = {m['buildings_lost'][0]} : {m['buildings_lost'][1]}",
+                f"- heroes: {', '.join(m['heroes'][new_side])}"
+                + ("" if m["mirrored"] else f"  **(not mirrored: {TEAMS[1 - new_side]} had {', '.join(m['heroes'][1 - new_side])})**"),
+                ""]
     out += ["## Teams", "", "| at | side | K | D | A | CS | deny | neutrals | avg lvl | net worth |", "|---|---|---|---|---|---|---|---|---|---|"]
     for label, at in (("10:00", 600), ("20:00", 1200), ("30:00", 1800), ("end", None)):
         if at is not None and run.duration < at:
@@ -397,6 +431,32 @@ def report(run, prev=None):
     return "\n".join(out)
 
 
+def match_record(paths):
+    """Markdown table of every `-match` game among `paths` and the new AI's overall record."""
+    rows, games = [], []
+    for path in paths:
+        m = Run(path).match()
+        if m:
+            games.append(m)
+            rows.append(f"| {os.path.basename(os.path.dirname(path)) or path} | {TEAMS[m['new_side']]} | {m['result']} | "
+                        f"{m['time'] // 60}:{m['time'] % 60:02d} | {m['kills'][0]} : {m['kills'][1]} | "
+                        f"{m['buildings_lost'][0]} : {m['buildings_lost'][1]} | {'yes' if m['shutout'] else 'no'} |"
+                        + ("" if m["mirrored"] else " heroes not mirrored |"))
+    if not games:
+        return "no `-match` games found"
+    decided = [g for g in games if g["result"] in ("new", "old")]
+    won = sum(1 for g in decided if g["result"] == "new")
+    shutouts = sum(1 for g in games if g["shutout"])
+    out = ["# New AI vs original AI", "",
+           "| run | new AI side | winner | time | kills new : old | buildings lost new : old | shutout |",
+           "|---|---|---|---|---|---|---|", *rows, "",
+           f"New AI record: {won}-{len(decided) - won} ({len(games) - len(decided)} without a result), "
+           f"{shutouts} shutout{'s' if shutouts != 1 else ''} (won without losing a building)."]
+    if decided and won == len(decided) and len(decided) == len(games):
+        out.append(f"\nThe new AI won every game ({won}/{len(games)}).")
+    return "\n".join(out)
+
+
 def run_dirs():
     if not os.path.isdir(RUNS_DIR):
         return []
@@ -436,16 +496,22 @@ def main():
     r = sub.add_parser("report", help="summarise a telemetry file")
     r.add_argument("file", nargs="?", help="telemetry.txt (default: newest collected run)")
     r.add_argument("--prev", help="telemetry.txt to compare with (default: the run before the newest)")
+    mt = sub.add_parser("match", help="new AI vs original AI record over all collected -match games")
+    mt.add_argument("files", nargs="*", help="telemetry.txt files (default: every collected run)")
     a = p.parse_args()
 
     runs = run_dirs()
-    if a.cmd == "collect":
+    if a.cmd == "match":
+        print(match_record(a.files or [os.path.join(r, "telemetry.txt") for r in runs]))
+    elif a.cmd == "collect":
         if not a.wc3:
             sys.exit("pass --wc3 <Warcraft III folder> or set WC3_DIR")
         dest = collect(a.wc3)
         prev = os.path.join(runs[-1], "telemetry.txt") if runs else None
-        write_report(dest, prev)
+        run = write_report(dest, prev)
         print(f"\nsaved to {dest}")
+        if run.match():
+            print("\n" + match_record([os.path.join(r, "telemetry.txt") for r in run_dirs()]))
     else:
         if a.file:
             write_report(a.file, a.prev)

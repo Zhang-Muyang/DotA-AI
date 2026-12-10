@@ -81,14 +81,16 @@ python3 tools/pmv_build.py --label r3
 #  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r3.w3x            experiments on for both sides; type -ailog for telemetry
 #  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r3-autotest.w3x   unattended A/B game, each experiment on one random side
 #  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r3-safe.w3x       like autotest with every experiment off (baseline / fallback)
+#  -> build/pmv/DotA v6.83dAI PMV 1.42 EN-r3-match.w3x      unattended match: new AI vs original PMV AI, same heroes on both teams
+#     (--lineup H001,H004,U00K,Hjai,Orkn changes the heroes: unit ids, positions 1-5)
 
-# publish the three maps as a GitHub prerelease (commit and push first; needs the personal gh profile)
+# publish the maps as a GitHub prerelease (commit and push first; needs the personal gh profile)
 GH_CONFIG_DIR=~/.config/gh-personal python3 tools/pmv_build.py --label r3 --publish -m "what to test"
 ```
 
 Publishing refuses to run without an explicit `GH_CONFIG_DIR`, so the default gh profile is never used.
 
-Without gh: `python3 tools/pmv_build.py --label r3 --upload -m "what to test"` force-pushes a single commit with just the three maps (named `pmv-<label>*.w3x`) and a download page to the `test-builds` branch, using git only. Download them from `https://github.com/<owner>/<repo>/tree/test-builds`.
+Without gh: `python3 tools/pmv_build.py --label r3 --upload -m "what to test"` force-pushes a single commit with just the built maps (named `pmv-<label>*.w3x`) and a download page to the `test-builds` branch, using git only. Download them from `https://github.com/<owner>/<repo>/tree/test-builds`.
 
 The PMV script is obfuscated. The changes are written with this repository's readable names (`pmv/core.j`, `pmv/globals.j`, and the edit list in `tools/pmv_build.py`) and translated with `pmv/names.json`. `tools/pmv_build.py --remap <readable war3map.j>` regenerates that file with `tools/jassmap.py`. The build fails if pjass reports any error the base script does not already have.
 
@@ -102,6 +104,8 @@ The PMV script is obfuscated. The changes are written with this repository's rea
 A build whose script is within 4 KB of the limit fails. The build prints the remaining budget.
 
 To run the autotest map: **Single Player → Custom Game**, pick the `-autotest` map, sit in a **Sentinel** slot, set the other 4 Sentinel slots and 4 Scourge slots to **Computer** (leave one Scourge slot open, so it is 4 vs 4), and start. Do not pick a hero. The mode (`-ap`) is applied automatically and you get full map vision. The report warns if the teams are uneven or if your slot got a hero.
+
+**Match map (new AI vs original AI).** The `-match` map is set up and run exactly like the autotest map. In each game one random side gets every experiment and the other side runs the original PMV AI (every experiment off). The side is shown in chat after 5 s and recorded in the telemetry. Both teams get the same fixed heroes: the k-th computer of each side gets lineup hero k. The default lineup is Sven, Lina, Sand King, Crystal Maiden and Shadow Shaman; a 4 vs 4 game uses the first four. This uses the same duplicate-hero creation as the map's own `-mm` mode. After each game, run `collect`: the report gets a *Match* section with the winner, hero kills and buildings lost on each side. It also prints the new AI's record over every collected match game. A shutout is a win without losing a building. `python3 tools/autotest_report.py match` prints that record again at any time.
 
 ### Autotest map: let the computers play a game on their own
 

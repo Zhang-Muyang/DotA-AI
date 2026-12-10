@@ -88,6 +88,20 @@ class ReportDetailTest(unittest.TestCase):
         self.assertIn("- Sentinel: farm 0:24, group push 0:30 (numbers lead 1), defend 0:06 (enemy push 1); "
                       "enemy group pushes 1, heroes held to regroup 1", text)
 
+    def test_match_game_summary_and_record(self):
+        win = ReportTest.run_of(self, [
+            "H t=0 base=pmv v=x at=1 ab=match new=1 mode=ap", snap(60, 1), snap(60, 7).replace(" k=1 ", " k=4 "),
+            "B t=50 o=0 k=7 u=1 n=Sentinel Tower Level 1", "B t=55 o=12 k=7 u=2 n=Roshan", "END t=60 w=2"])
+        m = win.match()
+        self.assertEqual((m["result"], m["kills"], m["buildings_lost"], m["shutout"], m["mirrored"]),
+                         ("new", (4, 1), (0, 1), True, True))
+        self.assertIn("new AI won** without losing a building (shutout)", ar.report(win))
+        loss = ReportTest.run_of(self, ["H t=0 base=pmv v=x at=1 ab=match new=0 mode=ap", snap(60, 1),
+                                        snap(60, 7, name="Lina"), "END t=60 w=2"])
+        self.assertEqual((loss.match()["result"], loss.match()["mirrored"]), ("old", False))
+        self.assertIsNone(ReportTest.run_of(self, ["H t=0 base=pmv v=x at=1 ab=split mode=ap", snap(60, 1)]).match())
+        self.assertIn("New AI record: 1-1 (0 without a result), 1 shutout", ar.match_record([win.path, loss.path]))
+
 
 class AutotestMapTest(unittest.TestCase):
     def test_slots_become_one_human_eight_computers_one_neutral(self):

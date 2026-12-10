@@ -220,6 +220,8 @@ endfunction
 function AiTelABMode takes nothing returns string
 if not AutoTestEnabled then
 return "both"
+elseif AutoTestMatch then
+return "match new="+I2S(AiMatchNewSide)
 elseif AutoTestAllOff then
 return "off"
 endif
@@ -369,6 +371,43 @@ call TriggerRegisterPlayerChatEvent(t,whichPlayer,"-ailog",true)
 call TriggerAddCondition(t,Condition(function AiTelCommand))
 set t=null
 endfunction
+function AiMatchSideName takes integer side returns string
+if side==0 then
+return "Sentinel"
+endif
+return "Scourge"
+endfunction
+function AiMatchHero takes integer playerId returns integer
+local integer matchSlot=AiExpTeam(playerId)*6+1
+local integer matchCount=0
+if not AutoTestMatch then
+return 0
+endif
+loop
+exitwhen matchSlot>=playerId
+if GetPlayerController(Player(matchSlot))==MAP_CONTROL_COMPUTER and GetPlayerSlotState(Player(matchSlot))==PLAYER_SLOT_STATE_PLAYING then
+set matchCount=matchCount+1
+endif
+set matchSlot=matchSlot+1
+endloop
+if matchCount>4 then
+return 0
+endif
+return AiMatchLineup[matchCount]
+endfunction
+function AiMatchAnnounce takes nothing returns boolean
+call DisplayTimedTextToPlayer(GetLocalPlayer(),0,0,30.,"|cffffcc00AI match:|r new AI (all experiments) = "+AiMatchSideName(AiMatchNewSide)+", original PMV AI = "+AiMatchSideName(1-AiMatchNewSide)+". Both teams get the same heroes.")
+call DestroyTrigger(GetTriggeringTrigger())
+return false
+endfunction
+function AiMatchInit takes nothing returns nothing
+local trigger t=CreateTrigger()
+set AiMatchNewSide=GetRandomInt(0,1)
+@@LINEUP@@
+call TriggerRegisterTimerEvent(t,5.,false)
+call TriggerAddCondition(t,Condition(function AiMatchAnnounce))
+set t=null
+endfunction
 function AiExpInit takes nothing returns nothing
 local integer expId=1
 local integer playerId=0
@@ -395,10 +434,15 @@ endif
 set playerId=playerId+1
 endloop
 if AutoTestEnabled then
+if AutoTestMatch then
+call AiMatchInit()
+endif
 set expId=1
 loop
 exitwhen expId>AiExpMaxId
-if AutoTestAllOff then
+if AutoTestMatch then
+set AiExpEnabled[expId*2+1-AiMatchNewSide]=false
+elseif AutoTestAllOff then
 set AiExpEnabled[expId*2]=false
 set AiExpEnabled[expId*2+1]=false
 else

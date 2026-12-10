@@ -6,10 +6,12 @@ Usage:
       -> build/pmv/<base name>-<label>.w3x            experiments on for both sides, `-ailog` for telemetry
          build/pmv/<base name>-<label>-autotest.w3x   unattended A/B game (see README)
          build/pmv/<base name>-<label>-safe.w3x       like autotest, but every experiment off (baseline)
-  python3 tools/pmv_build.py --label L --publish -m "notes"   also publish the three maps as a GitHub prerelease
+         build/pmv/<base name>-<label>-match.w3x      unattended match: new AI (all experiments) vs original PMV AI,
+                                                      both teams with the same fixed heroes (--lineup)
+  python3 tools/pmv_build.py --label L --publish -m "notes"   also publish the built maps as a GitHub prerelease
   python3 tools/pmv_build.py --remap READABLE.j     regenerate pmv/names.json (readable -> PMV names)
 
-  python3 tools/pmv_build.py --label L --upload      also push the three maps to the `test-builds` branch (git only, no gh)
+  python3 tools/pmv_build.py --label L --upload      also push the built maps to the `test-builds` branch (git only, no gh)
 
 Publishing runs gh only with an explicit GH_CONFIG_DIR (a personal gh profile), never the default one.
 --upload only uses git with this repository's own config: it writes one commit (latest maps only) with
@@ -44,7 +46,8 @@ MANUAL_NAMES = {
                   "HandleTeamOneVictory": "T19", "HandleTeamTwoVictory": "T69", "main": "main",
                   "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG", "LogDebugMessageToChannel": "XM7",
                   "AttemptTeleportOrBlinkToTarget": "FZ8", "SpawnCreepWavesForClearedLanes": "ZE9",
-                  "AiSendTeamHeroesToRoshan": "PPG", "AiAssignHeroCounterPush": "LXF"},
+                  "AiSendTeamHeroesToRoshan": "PPG", "AiAssignHeroCounterPush": "LXF",
+                  "AiRandomPickHeroByRole": "W3F"},
     "globals": {"ItemTypeIndexCounter": "JV", "PlayerAssistCount": "IU", "WinningTeamId": "O44", "Team2PrimaryLaneChoice": "G2"},
 }
 EDITED_FUNCTIONS = ["HeroAiMainDecisionRoutine", "EnumRunHeroAiThread", "AiEngageTargetWithAllies",
@@ -194,6 +197,13 @@ EDITS = [
      "if(laneChoice>=3)then\nset laneChoice=PlayerLaneRole[64+playerId]\nif(laneChoice>=3)then\nset laneChoice=GetRandomInt(0,2)\nendif\nendif\nset laneChoice=AiLaneAvoid(playerId,laneChoice)\nreturn laneChoice\n"),
     ("SelectLaneForSentinelHero", "if(laneChoice>=3)then\nset laneChoice=PlayerLaneRole[64+playerId]\nif(laneChoice>=3)then\nset laneChoice=GetRandomInt(0,2)\nendif\nendif\nreturn laneChoice\n",
      "if(laneChoice>=3)then\nset laneChoice=PlayerLaneRole[64+playerId]\nif(laneChoice>=3)then\nset laneChoice=GetRandomInt(0,2)\nendif\nendif\nset laneChoice=AiLaneAvoid(playerId,laneChoice)\nreturn laneChoice\n"),
+    # Match maps: a computer's hero comes from the fixed lineup (AiMatchHero in pmv/core.j: the k-th computer of each side
+    # gets lineup hero k, so both teams play the same heroes, as the map's own -mm mode does); 0 = the base random pick.
+    # The base function is not in the readable script, so its locals keep their PMV names.
+    ("AiRandomPickHeroByRole", "set PlayerLaneRole[GetPlayerId(pl)]=0\nloop\nset W6F=GetRandomInt(WLF,W1F)\n",
+     "set PlayerLaneRole[GetPlayerId(pl)]=0\nif AiMatchHero(O5)!=0 then\n"
+     "set TrackedSideUnit[GetPlayerId(pl)]=CreateUnit(pl,AiMatchHero(O5),x,y,bj_UNIT_FACING)\nendif\n"
+     "loop\nexitwhen TrackedSideUnit[GetPlayerId(pl)]!=null\nset W6F=GetRandomInt(WLF,W1F)\n"),
     # X7: harass mana floor
     ("AiHarassCastByHeroType", 'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n',
      'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n'
@@ -235,7 +245,10 @@ def replace_once(text, old, new, count=1, where="script"):
     return text.replace(old, new)
 
 
-VARIANTS = {"": "normal", "-autotest": "autotest", "-safe": "safe"}
+VARIANTS = {"": "normal", "-autotest": "autotest", "-safe": "safe", "-match": "match"}
+# Default match lineup (positions 1-5; a 4v4 game uses the first four): Sven, Lina, Sand King, Crystal Maiden,
+# Shadow Shaman. All have a disable the base AI casts, none needs special AI handling.
+MATCH_LINEUP = ("H001", "H004", "U00K", "Hjai", "Orkn")
 BLOCKS = [("lasthit.j", "AiLastHitOrDenyLowHealthTarget"), ("teamplay.j", "SpawnCreepWavesForClearedLanes"),
           ("strategy_a.j", "SelectLaneForScourgeHero"), ("strategy_b.j", "RunAiMainPeriodicLoop"),
           ("combat.j", "RunAiMainPeriodicLoop")]   # (pmv/ file, insert before this function)
@@ -252,16 +265,28 @@ def disabler_types(text, tr):
     return types
 
 
-def patch(script, names, build_label, variant):
+def lineup_code(text, tr, lineup):
+    """JASS that fills AiMatchLineup; every hero must be one of the base map's heroes."""
+    heroes = set(re.findall(r"^set %s\[\d+\]='(\w{4})'" % re.escape(tr.globals["RestrictedTechId"]), text, re.M))
+    unknown = [h for h in lineup if h not in heroes]
+    if unknown or not 1 <= len(lineup) <= 5:
+        raise ValueError(f"match lineup must be 1-5 hero ids of the base map; unknown: {unknown}")
+    return "".join(f"set AiMatchLineup[{i}]='{h}'\n" for i, h in enumerate(lineup))
+
+
+def patch(script, names, build_label, variant, lineup=MATCH_LINEUP):
     tr = Translator(names)
     text = script.decode("latin-1").replace("\r", "\n")
     globals_block = open(os.path.join(PMV_DIR, "globals.j")).read().replace("@@BUILD@@", build_label)
-    if variant in ("autotest", "safe"):
+    if variant in ("autotest", "safe", "match"):
         globals_block = replace_once(globals_block, "constant boolean AutoTestEnabled=false", "constant boolean AutoTestEnabled=true")
     if variant == "safe":
         globals_block = replace_once(globals_block, "constant boolean AutoTestAllOff=false", "constant boolean AutoTestAllOff=true")
+    if variant == "match":
+        globals_block = replace_once(globals_block, "constant boolean AutoTestMatch=false", "constant boolean AutoTestMatch=true")
+    core = open(os.path.join(PMV_DIR, "core.j")).read().replace("@@LINEUP@@\n", lineup_code(text, tr, lineup))
     text = replace_once(text, "\nendglobals\n", "\n" + tr(globals_block) + "endglobals\n")
-    text = text.replace("\nendglobals\n", "\nendglobals\n" + tr(open(os.path.join(PMV_DIR, "core.j")).read()), 1)
+    text = text.replace("\nendglobals\n", "\nendglobals\n" + tr(core), 1)
     disablers = " or ".join(f"typeId=='{t}'" for t in disabler_types(text, tr))
     for block, before in BLOCKS:
         start, _ = func_span(text, tr.functions[before])
@@ -445,6 +470,8 @@ def publish(paths, label, message):
         f"| `{names[0]}` | play normally; experiments on for both sides; type `-ailog` to record telemetry |",
         f"| `{names[1]}` | unattended A/B game: sit in a Sentinel slot, 4 computers per side, do not pick a hero |",
         f"| `{names[2]}` | same as autotest with every experiment off (baseline / fallback if the others misbehave) |",
+        *([f"| `{names[3]}` | unattended match: new AI vs original PMV AI (random side), both teams with the same heroes |"]
+          if len(names) > 3 else []),
         "", "Telemetry: `<Warcraft III folder>\\DotA-AI\\telemetry.txt`. In game: `-aix` shows and toggles experiments.", "",
         EXPERIMENT_NOTES])
     subprocess.run(["gh", "release", "create", tag, *paths, "-R", repo, "--target", sha, "--prerelease",
@@ -505,6 +532,8 @@ def main():
     p.add_argument("--publish", action="store_true", help="publish the built maps as a GitHub prerelease")
     p.add_argument("--upload", action="store_true", help="push the built maps to the test-builds branch (git only)")
     p.add_argument("-m", "--message", default="", help="notes for --publish / --upload")
+    p.add_argument("--lineup", default=",".join(MATCH_LINEUP),
+                   help="match map heroes, comma-separated unit ids, positions 1-5 (default: %(default)s)")
     a = p.parse_args()
     import hashlib
     base = open(a.base, "rb").read()
@@ -523,7 +552,7 @@ def main():
     built = []
     for suffix, variant in VARIANTS.items():
         label = a.label + suffix
-        new_script = patch(script, names, f"pmv1.42-{label}", variant)
+        new_script = patch(script, names, f"pmv1.42-{label}", variant, tuple(a.lineup.split(",")))
         errors = pjass_errors(new_script)
         if errors is not None and errors != base_errors:
             sys.exit(f"pjass: new errors compared with the base script:\n" + "\n".join(sorted(set(errors) - set(base_errors))))
