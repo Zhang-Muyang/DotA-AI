@@ -104,8 +104,15 @@ set AiSelectionCountData[countBase+oldLane]=AiSelectionCountData[countBase+oldLa
 endif
 set AiSelectionCountData[countBase+lane]=AiSelectionCountData[countBase+lane]+1
 set PlayerLaneRole[64+playerId]=lane
-call AiAssignHeroLanePush(TrackedSideUnit[playerId],AiPlanLaneTarget(side,lane))
 call AiTpToward(playerId,GetUnitX(AiPlanLaneTarget(side,lane)),GetUnitY(AiPlanLaneTarget(side,lane)))
+if PlayerLaneRole[playerId]==1 then
+call DirectHeroToLaneNearUnit(TrackedSideUnit[playerId],AiPlanLaneTarget(side,lane))
+if not IsHeroLowHealthOrMana(TrackedSideUnit[playerId])and AiAssignedUnit[playerId]!=null and not AiTpBusy(playerId)then
+call IssuePointOrderById(TrackedSideUnit[playerId],851983,GetUnitX(AiAssignedUnit[playerId]),GetUnitY(AiAssignedUnit[playerId]))
+endif
+else
+call AiAssignHeroLanePush(TrackedSideUnit[playerId],AiPlanLaneTarget(side,lane))
+endif
 endfunction
 function AiPlanMovable takes integer playerId returns boolean
 local unit u=TrackedSideUnit[playerId]
@@ -264,6 +271,10 @@ set want=1
 set reason=3
 endif
 endif
+if want==0 and AiExpOn(8,side*6+1)and AiPlanMode[side]==1 and AiPlanReason[side]==6 and ourAlive>=2 and ourAlive>=enemyAlive-1 and ourPower>=enemyPower*.6 then
+set want=1
+set reason=6
+endif
 if want==0 and AiExpOn(8,side*6+1)and ourAlive>=2 and ourAlive>=enemyAlive and ourPower>=enemyPower*.85 and ourLevels>=AiPlanGroupLevel(side)*ourCount then
 set want=1
 set reason=6
@@ -299,7 +310,7 @@ endif
 endfunction
 function AiDefFindRally takes integer side returns unit
 local unit baseUnit=AiPlanBaseUnit(side)
-local unit best=baseUnit
+local unit best=AiDefTarget[side]
 local unit tower
 local real bestDistance=99999.
 local real d
@@ -382,7 +393,23 @@ endif
 endif
 set i=i+1
 endloop
-if best==null and IsUnitInRangeXY(AiPlanBaseUnit(side),AiDefX[side],AiDefY[side],4500.)then
+if best==null then
+call GroupClear(AiX9Group)
+call GroupEnumUnitsInRange(AiX9Group,AiDefX[side],AiDefY[side],2000.,null)
+loop
+set tower=FirstOfGroup(AiX9Group)
+exitwhen tower==null
+call GroupRemoveUnit(AiX9Group,tower)
+if IsUnitType(tower,UNIT_TYPE_STRUCTURE)and GetOwningPlayer(tower)==AiPlanBasePlayer(side)and GetWidgetLife(tower)>.405 and GetUnitAbilityLevel(tower,'Avul')==0 then
+set d=SquareRoot((AiDefX[side]-GetUnitX(tower))*(AiDefX[side]-GetUnitX(tower))+(AiDefY[side]-GetUnitY(tower))*(AiDefY[side]-GetUnitY(tower)))
+if d<bestDistance then
+set best=tower
+set bestDistance=d
+endif
+endif
+endloop
+endif
+if best==null and IsUnitInRangeXY(AiPlanBaseUnit(side),AiDefX[side],AiDefY[side],2500.)then
 set best=AiPlanBaseUnit(side)
 endif
 set tower=null
@@ -482,6 +509,7 @@ set building=AiDefFindTarget(side)
 endif
 if building!=null and(bestCount>=3 or AiTowerTier(building)>=3)then
 if not AiDefActive[side]or AiDefTarget[side]!=building then
+set AiDefEngaged[side]=false
 call AiTelEvent("R"+AiTelTime()+" s="+I2S(side)+" r=start n="+I2S(bestCount)+" tier="+I2S(AiTowerTier(building))+" x="+I2S(R2I(AiDefX[side]))+" y="+I2S(R2I(AiDefY[side])))
 endif
 set AiDefActive[side]=true
@@ -493,6 +521,7 @@ set AiDefEnemyPower[side]=bestPower
 elseif AiDefActive[side]and ElapsedGameSeconds-AiDefSeen[side]>6. then
 set AiDefActive[side]=false
 set AiDefConcede[side]=false
+set AiDefEngaged[side]=false
 set playerId=side*6+1
 loop
 exitwhen playerId>side*6+5
@@ -548,7 +577,8 @@ set committed=committed+AiPlanPower(pick,side)
 set round=round+1
 endloop
 endif
-set engage=gatheredPower+towerPower>=AiDefEnemyPower[side]*.9 or(IsUnitInRangeXY(rally,AiDefX[side],AiDefY[side],1100.)and gatheredPower+towerPower>=AiDefEnemyPower[side]*.6)or(AiDefTier[side]>=3 and IsUnitInRangeXY(rally,AiDefX[side],AiDefY[side],1300.))or rally==AiPlanBaseUnit(side)
+set engage=(AiDefEngaged[side]and gatheredPower+towerPower>=AiDefEnemyPower[side]*.4)or gatheredPower+towerPower>=AiDefEnemyPower[side]*.9 or(IsUnitInRangeXY(rally,AiDefX[side],AiDefY[side],1100.)and gatheredPower+towerPower>=AiDefEnemyPower[side]*.6)or(AiDefTier[side]>=3 and IsUnitInRangeXY(rally,AiDefX[side],AiDefY[side],1300.))or rally==AiPlanBaseUnit(side)
+set AiDefEngaged[side]=engage
 set playerId=side*6+1
 loop
 exitwhen playerId>side*6+5
@@ -560,9 +590,11 @@ set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerI
 elseif engage or IsUnitInRangeXY(u,AiDefX[side],AiDefY[side],900.)then
 if AiDefHeld[playerId]then
 call AiDefRelease(playerId,engage,side)
-elseif engage and IsUnitInRangeXY(u,AiDefX[side],AiDefY[side],2000.)and GetUnitCurrentOrder(u)!=851983 and ElapsedGameSeconds>=AiDefPokeAt[playerId]then
+elseif engage and GetUnitCurrentOrder(u)!=851983 and ElapsedGameSeconds>=AiDefPokeAt[playerId]and ElapsedGameSeconds>=AiTowerAvoid[playerId]and not AiTpBusy(playerId)then
 set AiDefPokeAt[playerId]=ElapsedGameSeconds+2.
+if IsUnitInRangeXY(u,AiDefX[side],AiDefY[side],2000.)or not AiTpToward(playerId,AiDefX[side],AiDefY[side])then
 call IssuePointOrderById(u,851983,AiDefX[side],AiDefY[side])
+endif
 endif
 else
 if not AiDefHeld[playerId]then
@@ -828,11 +860,11 @@ set u=TrackedSideUnit[playerId]
 set AiSiegeOn[playerId]=false
 set building=null
 set creep=null
-if AiExpOn(22,playerId)and AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and(AiPlanMode[side]==1 or enemyAlive==0)and not AiFightIn[playerId]and not AiDefHeld[playerId]and(PlayerLaneRole[playerId]==1 or PlayerLaneRole[playerId]==9)and not AiEnemyHeroWithin(side,GetUnitX(u),GetUnitY(u),1600.)then
+if AiExpOn(22,playerId)and ElapsedGameSeconds>=AiTowerAvoid[playerId]and AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and(AiPlanMode[side]==1 or enemyAlive==0)and not AiFightIn[playerId]and not AiDefHeld[playerId]and(PlayerLaneRole[playerId]==1 or PlayerLaneRole[playerId]==9)and not AiEnemyHeroWithin(side,GetUnitX(u),GetUnitY(u),1600.)then
 set AiSiegeOn[playerId]=true
-set tanky=GetUnitLifePercent(u)>=60. and GetHeroLevel(u)>=11
+set tanky=false
 set building=AiSiegeBuilding(u,side)
-if building!=null and not(GetUnitLifePercent(u)>=25. and GetWidgetLife(u)>=250. and(not IsUnitType(building,UNIT_TYPE_RANGED_ATTACKER)or AiSiegeCreeps(building,side)>=2 or tanky))then
+if building!=null and not(GetUnitLifePercent(u)>=40. and GetWidgetLife(u)>=300. and(not IsUnitType(building,UNIT_TYPE_RANGED_ATTACKER)or AiSiegeCreeps(building,side)>=2 or(GetUnitLifePercent(building)<15. and GetUnitLifePercent(u)>=70.)))then
 set building=null
 endif
 set creep=AiSiegeWave(u,side)

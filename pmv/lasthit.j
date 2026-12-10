@@ -20,7 +20,7 @@ local real range
 local real distance
 local real angle
 local integer order
-if AiPosYield(playerId,targetUnit)or AiHumanYield(playerId,targetUnit)then
+if AiPosYield(playerId,targetUnit)or AiHumanYield(playerId,targetUnit)or ElapsedGameSeconds<AiTowerAvoid[playerId]then
 set heroUnit=null
 return false
 endif
@@ -41,7 +41,7 @@ set AiPrimaryTargetUnit[96+playerId]=targetUnit
 call DisableTrigger(PerPlayerAiControlTrigger[playerId])
 call IssueTargetOrderById(heroUnit,851983,targetUnit)
 call EnableTrigger(PerPlayerAiControlTrigger[playerId])
-elseif distance>range+160. then
+elseif distance>range+350. then
 set angle=Atan2(GetUnitY(heroUnit)-GetUnitY(targetUnit),GetUnitX(heroUnit)-GetUnitX(targetUnit))
 call IssuePointOrderById(heroUnit,851986,GetUnitX(targetUnit)+(range+80.)*Cos(angle),GetUnitY(targetUnit)+(range+80.)*Sin(angle))
 elseif order!=851993 and order!=851986 then
@@ -108,7 +108,7 @@ local real drop
 local real distance
 local real lead
 local real gap
-if heroUnit==null or GetWidgetLife(heroUnit)<=.405 or GetWidgetLife(targetUnit)<=.405 or ElapsedGameSeconds>AiLhExpire[playerId] or PlayerLaneRole[playerId]!=1 or not AiExpOn(6,playerId)or IsHeroLowHealthOrMana(heroUnit)or not IsUnitInRange(heroUnit,targetUnit,1000.)then
+if heroUnit==null or GetWidgetLife(heroUnit)<=.405 or GetWidgetLife(targetUnit)<=.405 or ElapsedGameSeconds>AiLhExpire[playerId] or ElapsedGameSeconds<AiTowerAvoid[playerId]or PlayerLaneRole[playerId]!=1 or not AiExpOn(6,playerId)or IsHeroLowHealthOrMana(heroUnit)or not IsUnitInRange(heroUnit,targetUnit,1000.)then
 set AiLhTarget[playerId]=null
 else
 set life=GetWidgetLife(targetUnit)

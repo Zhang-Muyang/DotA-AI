@@ -256,6 +256,35 @@ set other=other+1
 endloop
 return false
 endfunction
+function AiBaseDefOk takes integer playerId returns boolean
+local integer side=AiExpTeam(playerId)
+local integer other=side*6+1
+local integer best=-1
+local real bestDistance=99999.
+local real d
+if not AiExpOn(9,playerId)then
+return true
+endif
+loop
+exitwhen other>side*6+5
+if other!=playerId and(PlayerLaneRole[other]==3 or PlayerLaneRole[other]==4)and GetPlayerController(Player(other))==MAP_CONTROL_COMPUTER and AiPlanHeroAlive(other)and not AiDefHeld[other]and not IsHeroLowHealthOrMana(TrackedSideUnit[other])then
+return false
+endif
+if AiSelectionCountData[96+other]!=0 and GetPlayerController(Player(other))==MAP_CONTROL_COMPUTER and AiPlanHeroAlive(other)and not AiDefHeld[other]then
+set d=DistanceBetweenWidgets(TrackedSideUnit[other],GetSideBaseUnitG8(TrackedSideUnit[other]))
+if d<bestDistance then
+set best=other
+set bestDistance=d
+endif
+endif
+set other=other+1
+endloop
+if best!=playerId then
+call AiExpHit(9,playerId)
+return false
+endif
+return true
+endfunction
 function AiPlanPower takes integer playerId,integer side returns real
 if AiExpOn(12,side*6+1)then
 return AiHeroStrength(TrackedSideUnit[playerId],side)

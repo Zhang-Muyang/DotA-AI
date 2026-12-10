@@ -148,6 +148,119 @@ endloop
 set u=null
 set v=null
 endfunction
+function AiTowerEscape takes integer playerId,unit tower returns nothing
+local unit u=TrackedSideUnit[playerId]
+local integer side=AiExpTeam(playerId)
+local unit base=AiPlanBaseUnit(side)
+local unit focus=AiFightFocus[side]
+local real angle
+local real escX
+local real escY
+if AiFightMode[side]==1 and AiFightIn[playerId]and focus!=null and GetWidgetLife(focus)>.405 and GetUnitLifePercent(focus)<25. and IsUnitInRange(u,focus,GetHeroAttackRange(u)+100.)and GetUnitLifePercent(u)>=40. then
+set u=null
+set base=null
+set focus=null
+return
+endif
+if GetUnitLifePercent(tower)<15. and GetUnitLifePercent(u)>=70. then
+set u=null
+set base=null
+set focus=null
+return
+endif
+set angle=Atan2(GetUnitY(u)-GetUnitY(tower),GetUnitX(u)-GetUnitX(tower))
+set escX=Cos(angle)
+set escY=Sin(angle)
+set angle=Atan2(GetUnitY(base)-GetUnitY(tower),GetUnitX(base)-GetUnitX(tower))
+set escX=escX+Cos(angle)
+set escY=escY+Sin(angle)
+if escX*escX+escY*escY<.04 then
+set angle=Atan2(GetUnitY(u)-GetUnitY(tower),GetUnitX(u)-GetUnitX(tower))+bj_PI/2.
+else
+set angle=Atan2(escY,escX)
+endif
+set AiTowerAvoid[playerId]=ElapsedGameSeconds+3.
+set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerId],ElapsedGameSeconds+2.5)
+set AiPrimaryTargetUnit[playerId]=null
+set AiLhTarget[playerId]=null
+call IssuePointOrderById(u,851986,GetUnitX(tower)+1000.*Cos(angle),GetUnitY(tower)+1000.*Sin(angle))
+call AiExpHit(24,playerId)
+if ElapsedGameSeconds>=AiTowerLogAt[playerId]then
+set AiTowerLogAt[playerId]=ElapsedGameSeconds+10.
+call AiTelEvent("Y"+AiTelTime()+" s="+I2S(side)+" p="+I2S(playerId)+" hp="+I2S(R2I(GetUnitLifePercent(u)))+" st="+I2S(PlayerLaneRole[playerId]))
+endif
+set u=null
+set base=null
+set focus=null
+endfunction
+function AiTowerOnDamaged takes nothing returns boolean
+local unit u=GetTriggerUnit()
+local unit source=GetEventDamageSource()
+local integer playerId=GetPlayerId(GetOwningPlayer(u))
+if source!=null and GetEventDamage()>1. and u==TrackedSideUnit[playerId]and IsUnitType(source,UNIT_TYPE_STRUCTURE)and IsUnitEnemy(source,GetOwningPlayer(u))and GetPlayerController(GetOwningPlayer(u))==MAP_CONTROL_COMPUTER and AiExpOn(24,playerId)then
+set AiTowerHitAt[playerId]=ElapsedGameSeconds
+call AiTowerEscape(playerId,source)
+endif
+set u=null
+set source=null
+return false
+endfunction
+function AiWatchUpdate takes nothing returns nothing
+local integer playerId=1
+local unit u
+local real dx
+local real dy
+loop
+exitwhen playerId>11
+set u=TrackedSideUnit[playerId]
+if playerId!=6 and u!=null then
+if AiTowerHitReg[playerId]!=u then
+set AiTowerHitReg[playerId]=u
+call TriggerRegisterUnitEvent(AiTowerTrig,u,EVENT_UNIT_DAMAGED)
+endif
+set dx=GetUnitX(u)-AiIdleX[playerId]
+set dy=GetUnitY(u)-AiIdleY[playerId]
+if not AiPlanHeroAlive(playerId)or dx*dx+dy*dy>300.*300. or AiFightIn[playerId]or GetUnitLifePercent(u)<70. or IsUnitInRange(u,AiPlanBaseUnit(AiExpTeam(playerId)),1500.)or AiEnemyHeroWithin(AiExpTeam(playerId),GetUnitX(u),GetUnitY(u),1200.)then
+set AiIdleX[playerId]=GetUnitX(u)
+set AiIdleY[playerId]=GetUnitY(u)
+set AiIdleT[playerId]=ElapsedGameSeconds
+elseif ElapsedGameSeconds>=AiIdleT[playerId]+15. and ElapsedGameSeconds>=AiIdleLogAt[playerId]and ElapsedGameSeconds>=120. and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER then
+set AiIdleLogAt[playerId]=ElapsedGameSeconds+30.
+call AiTelEvent("I"+AiTelTime()+" s="+I2S(AiExpTeam(playerId))+" p="+I2S(playerId)+" st="+I2S(PlayerLaneRole[playerId])+" dh="+AiTelBoolStr(AiDefHeld[playerId])+" o="+I2S(GetUnitCurrentOrder(u))+" x="+I2S(R2I(GetUnitX(u)))+" y="+I2S(R2I(GetUnitY(u))))
+endif
+endif
+set playerId=playerId+1
+endloop
+set u=null
+endfunction
+function AiHomeOrder takes nothing returns boolean
+local unit u=GetOrderedUnit()
+local integer playerId=GetPlayerId(GetOwningPlayer(u))
+local integer side
+local unit base
+local real x
+local real y
+if playerId<1 or playerId>11 or u!=TrackedSideUnit[playerId]or ElapsedGameSeconds<AiHomeLogAt[playerId]or GetPlayerController(GetOwningPlayer(u))!=MAP_CONTROL_COMPUTER or GetUnitLifePercent(u)<70. or GetUnitManaPercent(u)<40. then
+set u=null
+return false
+endif
+set side=AiExpTeam(playerId)
+set base=AiPlanBaseUnit(side)
+if GetOrderTargetUnit()!=null then
+set x=GetUnitX(GetOrderTargetUnit())
+set y=GetUnitY(GetOrderTargetUnit())
+else
+set x=GetOrderPointX()
+set y=GetOrderPointY()
+endif
+if IsUnitInRangeXY(base,x,y,1500.)and not IsUnitInRange(u,base,4000.)then
+set AiHomeLogAt[playerId]=ElapsedGameSeconds+20.
+call AiTelEvent("W"+AiTelTime()+" s="+I2S(side)+" p="+I2S(playerId)+" st="+I2S(PlayerLaneRole[playerId])+" o="+I2S(GetIssuedOrderId())+" hp="+I2S(R2I(GetUnitLifePercent(u)))+" mp="+I2S(R2I(GetUnitManaPercent(u)))+" dh="+AiTelBoolStr(AiDefHeld[playerId])+" pm="+I2S(AiPlanMode[side]))
+endif
+set u=null
+set base=null
+return false
+endfunction
 function AiCtrlOpen takes integer side,unit targetUnit returns nothing
 local integer playerId=side*6+1
 local unit u
@@ -368,7 +481,7 @@ set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerI
 elseif AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and not AiDefHeld[playerId]and ElapsedGameSeconds>=AiFightOrderAt[playerId]and IsUnitOrderInterruptible(u)then
 if AiFightMode[side]==1 and AiFightFocus[side]!=null then
 if AiFightIn[playerId]then
-if not IsHeroLowHealthOrMana(u)and(AiPrimaryTargetUnit[playerId]!=AiFightFocus[side]or GetUnitCurrentOrder(u)!=851983)then
+if not IsHeroLowHealthOrMana(u)and ElapsedGameSeconds>=AiTowerAvoid[playerId]and(AiPrimaryTargetUnit[playerId]!=AiFightFocus[side]or GetUnitCurrentOrder(u)!=851983)then
 set AiPrimaryTargetUnit[playerId]=AiFightFocus[side]
 set AiFightOrderAt[playerId]=ElapsedGameSeconds+1.
 call IssueTargetOrderById(u,851983,AiFightFocus[side])
@@ -769,6 +882,7 @@ return
 endif
 call AiSeenUpdate(0)
 call AiSeenUpdate(1)
+call AiWatchUpdate()
 call AiThreatUpdate(0)
 call AiThreatUpdate(1)
 call AiFightUpdate(0)
@@ -787,9 +901,14 @@ function AiCombatInit takes nothing returns nothing
 local trigger t=CreateTrigger()
 local trigger t2=CreateTrigger()
 local trigger t3=CreateTrigger()
+local trigger t4=CreateTrigger()
 local integer playerId=1
+set AiTowerTrig=CreateTrigger()
+call TriggerAddCondition(AiTowerTrig,Condition(function AiTowerOnDamaged))
 loop
 exitwhen playerId>11
+call TriggerRegisterPlayerUnitEvent(t4,Player(playerId),EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER,null)
+call TriggerRegisterPlayerUnitEvent(t4,Player(playerId),EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER,null)
 call TriggerRegisterPlayerUnitEvent(t,Player(playerId),EVENT_PLAYER_HERO_SKILL,null)
 call TriggerRegisterPlayerUnitEvent(t2,Player(playerId),EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER,null)
 call TriggerRegisterPlayerUnitEvent(t2,Player(playerId),EVENT_PLAYER_UNIT_ISSUED_ORDER,null)
@@ -799,6 +918,8 @@ endloop
 call TriggerAddCondition(t,Condition(function AiUltOnLearn))
 call TriggerAddCondition(t2,Condition(function AiUltOnOrder))
 call TriggerAddCondition(t3,Condition(function AiUltOnCastLearn))
+call TriggerAddCondition(t4,Condition(function AiHomeOrder))
+set t4=null
 set t=null
 set t2=null
 set t3=null

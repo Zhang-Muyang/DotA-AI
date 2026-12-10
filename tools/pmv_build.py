@@ -47,7 +47,8 @@ MANUAL_NAMES = {
                   "IsUnitOrderInterruptible": "is", "EvaluateHeroSurroundingThreat": "DIG", "LogDebugMessageToChannel": "XM7",
                   "AttemptTeleportOrBlinkToTarget": "FZ8", "SpawnCreepWavesForClearedLanes": "ZE9",
                   "AiSendTeamHeroesToRoshan": "PPG", "AiAssignHeroCounterPush": "LXF",
-                  "AiRandomPickHeroByRole": "W3F"},
+                  "AiRandomPickHeroByRole": "W3F", "AiHeroExecuteBaseDefense": "CVF",
+                  "AiEvaluateBaseDefenseThreat": "CYF"},
     "globals": {"ItemTypeIndexCounter": "JV", "PlayerAssistCount": "IU", "WinningTeamId": "O44", "Team2PrimaryLaneChoice": "G2"},
 }
 EDITED_FUNCTIONS = ["HeroAiMainDecisionRoutine", "EnumRunHeroAiThread", "AiEngageTargetWithAllies",
@@ -223,6 +224,18 @@ EDITS = [
     ("IsHeroLowHealthOrMana", "return((IsUnitType(it,UNIT_TYPE_HERO))",
      "if AiPressSafe[GetPlayerId(GetOwningPlayer(it))]and it==TrackedSideUnit[GetPlayerId(GetOwningPlayer(it))]then\nreturn false\nendif\n"
      "return((IsUnitType(it,UNIT_TYPE_HERO))"),
+    # X9: the base AI's own base defence (enemy creeps near our base once a tier-2 tower is down) flags every eligible
+    # AI hero and pulls it to a waypoint by the base, where it idles; a defender below 70% HP or 50% mana is sent to
+    # the fountain, and the retreat point of every defender is reset to the fountain. With X9: one defender at a time
+    # (the flagged hero nearest our base, see AiBaseDefOk), the trip home only when IsHeroLowHealthOrMana says so (X23
+    # applies), and the retreat point is left alone. These two base functions keep their PMV local names (O5 = player).
+    ("AiEvaluateBaseDefenseThreat", "if IsPlayerPlayingComputer(Player(O5))and AiSelectionCountData[96+O5]!=0 then\n",
+     "if IsPlayerPlayingComputer(Player(O5))and AiSelectionCountData[96+O5]!=0 and AiBaseDefOk(O5)then\n"),
+    ("AiHeroExecuteBaseDefense", "if GetUnitLifePercent(TrackedSideUnit[O5])<70. or GetUnitManaPercent(TrackedSideUnit[O5])<50. then\n",
+     "if(not AiExpOn(9,O5)and(GetUnitLifePercent(TrackedSideUnit[O5])<70. or GetUnitManaPercent(TrackedSideUnit[O5])<50.))"
+     "or(AiExpOn(9,O5)and IsHeroLowHealthOrMana(TrackedSideUnit[O5]))then\n"),
+    ("AiHeroExecuteBaseDefense", "set AiSurroundTargetUnit[16+O5]=GetSideBaseUnitG8(TrackedSideUnit[O5])\nset AiSurroundTargetUnit[O5]=GetSideBaseUnitG8(TrackedSideUnit[O5])\n",
+     "if not AiExpOn(9,O5)then\nset AiSurroundTargetUnit[16+O5]=GetSideBaseUnitG8(TrackedSideUnit[O5])\nset AiSurroundTargetUnit[O5]=GetSideBaseUnitG8(TrackedSideUnit[O5])\nendif\n"),
     # X7: harass mana floor
     ("AiHarassCastByHeroType", 'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n',
      'call DebugPrintGlobal("AI_Harass "+I2S(playerId))\n'
@@ -476,7 +489,8 @@ EXPERIMENT_NOTES = """| id | change |
 | X20 | press an advantage: group push when an enemy hero is dead for 20+ s more, or on a 15% net worth lead |
 | X21 | teleport instead of long walks (lane changes, defence, fountain to lane) |
 | X22 | siege: in a group push no last hits; clear the wave fast, then hit the nearest building (towers with creep cover) |
-| X23 | heal only when threatened: no trip home for low HP/mana while no enemy hero or tower can reach the hero (above 20% HP) |"""
+| X23 | heal only when threatened: no trip home for low HP/mana while no enemy hero or tower can reach the hero (above 20% HP) |
+| X24 | step out of an enemy tower's range as soon as it hits the hero (unless finishing a kill or the tower) |"""
 
 
 def git(*args):

@@ -29,7 +29,7 @@ EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 
                19: "X19 no idle pacing in lane",
                20: "X20 press an advantage: push", 21: "X21 teleport instead of long walks",
                22: "X22 siege: clear the wave, hit the building",
-               23: "X23 heal only when threatened"}
+               23: "X23 heal only when threatened", 24: "X24 step out when a tower hits"}
 PLAN_MODES = {0: "farm", 1: "group push", 2: "defend"}
 PLAN_WHY = {1: "strength lead", 2: "numbers lead", 3: "late game", 4: "enemy dead", 5: "gold lead", 6: "grouping level", 7: "enemy push"}
 AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}
@@ -97,6 +97,9 @@ class Run:
         self.ult_holds = [r for r in self.records if r["kind"] == "U"]
         self.fallbacks = [r for r in self.records if r["kind"] == "V"]
         self.teleports = [r for r in self.records if r["kind"] == "P"]
+        self.tower_escapes = [r for r in self.records if r["kind"] == "Y"]
+        self.home_orders = [r for r in self.records if r["kind"] == "W"]
+        self.idles = [r for r in self.records if r["kind"] == "I"]
         self.by_player = defaultdict(list)
         for s in self.snaps:
             self.by_player[s["p"]].append(s)
@@ -380,6 +383,20 @@ def report(run, prev=None):
                            f"kill {kills}, lost a ganker {lost}, called off {sum(off.values())}"
                            + (f" ({', '.join(f'{k} {v}' for k, v in sorted(off.items()))})" if off else "")
                            + f"; smoke bought {smoke.get('buy', 0)}, used {smoke.get('use', 0)}")
+        out.append("")
+    if run.home_orders or run.idles or run.tower_escapes:
+        out += ["## Wasted time (computer heroes; state = AI state, see the state table)", "",
+                "- healthy heroes (70%+ HP, 40%+ mana) ordered to the fountain from 4000+ away (`W`, max one per hero per 20 s); "
+                "idle 15 s+ in one spot at 70%+ HP, no enemy hero within 1200, not at the fountain (`I`); "
+                "tower escapes (X24, `Y`):", ""]
+        for team in (0, 1):
+            w = Counter(AI_STATES.get(r.get("st"), str(r.get("st"))) for r in run.home_orders if r.get("s") == team)
+            i = Counter(AI_STATES.get(r.get("st"), str(r.get("st"))) for r in run.idles if r.get("s") == team)
+            y = sum(1 for r in run.tower_escapes if r.get("s") == team)
+            out.append(f"- {TEAMS[team]}: home trips {sum(w.values())}"
+                       + (f" ({', '.join(f'{k} {v}' for k, v in w.most_common())})" if w else "")
+                       + f"; idle {sum(i.values())}" + (f" ({', '.join(f'{k} {v}' for k, v in i.most_common())})" if i else "")
+                       + f"; tower escapes {y}")
         out.append("")
     if run.teleports:
         out += ["## Teleports (X21)", ""]

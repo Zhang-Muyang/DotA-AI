@@ -92,6 +92,8 @@ class ReportDetailTest(unittest.TestCase):
         win = ReportTest.run_of(self, [
             "H t=0 base=pmv v=x at=1 ab=match new=1 lu=2 mode=ap", snap(60, 1).replace(" g=300", " g=300 ea=900"),
             snap(60, 7).replace(" k=1 ", " k=4 ").replace(" g=300", " g=300 ea=1500"), "P t=58 s=1 p=7 st=1",
+            "W t=40 s=1 p=8 st=3 o=851986 hp=90 mp=60 dh=0 pm=0", "I t=50 s=1 p=9 st=1 dh=0 o=851993 x=0 y=0",
+            "Y t=55 s=1 p=7 hp=60 st=1",
             "B t=50 o=0 k=7 u=1 n=Sentinel Tower Level 1", "B t=55 o=12 k=7 u=2 n=Roshan", "END t=60 w=2"])
         m = win.match()
         self.assertEqual((m["result"], m["kills"], m["buildings_lost"], m["shutout"], m["mirrored"]),
@@ -100,6 +102,7 @@ class ReportDetailTest(unittest.TestCase):
         text = ar.report(win)
         self.assertIn("new AI won** without losing a building (shutout)", text)
         self.assertIn("- Scourge: 1", text.split("## Teleports (X21)")[1])
+        self.assertIn("- Scourge: home trips 1 (defend 1); idle 1 (lane/push 1); tower escapes 1", text)
         loss = ReportTest.run_of(self, ["H t=0 base=pmv v=x at=1 ab=match new=0 mode=ap", snap(60, 1),
                                         snap(60, 7, name="Lina"), "END t=60 w=2"])
         self.assertEqual((loss.match()["result"], loss.match()["mirrored"]), ("old", False))
