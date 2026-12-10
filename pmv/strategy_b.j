@@ -760,12 +760,51 @@ endif
 endloop
 return best
 endfunction
+function AiSiegeTowerOk takes unit u,real x,real y,integer side returns boolean
+local unit v
+local boolean ok2=true
+call GroupClear(AiX9Group)
+call GroupEnumUnitsInRange(AiX9Group,x,y,800.,null)
+loop
+set v=FirstOfGroup(AiX9Group)
+exitwhen v==null
+call GroupRemoveUnit(AiX9Group,v)
+if ok2 and IsUnitType(v,UNIT_TYPE_STRUCTURE)and IsUnitType(v,UNIT_TYPE_RANGED_ATTACKER)and GetOwningPlayer(v)==AiPlanBasePlayer(1-side)and GetWidgetLife(v)>.405 then
+set ok2=false
+set u=v
+endif
+endloop
+if not ok2 then
+set ok2=AiSiegeCreeps(u,side)>=2
+endif
+set v=null
+return ok2
+endfunction
+function AiSiegeWave takes unit u,integer side returns unit
+local unit v
+local unit best=null
+local real bestDistance=900.
+call GroupClear(AiX9Group)
+call GroupEnumUnitsInRange(AiX9Group,GetUnitX(u),GetUnitY(u),900.,null)
+loop
+set v=FirstOfGroup(AiX9Group)
+exitwhen v==null
+call GroupRemoveUnit(AiX9Group,v)
+if IsUnitEnemy(v,GetOwningPlayer(u))and GetWidgetLife(v)>.405 and not IsUnitType(v,UNIT_TYPE_STRUCTURE)and not IsUnitType(v,UNIT_TYPE_HERO)and GetOwningPlayer(v)==AiPlanBasePlayer(1-side)and IsUnitVisible(v,GetOwningPlayer(u))and DistanceBetweenWidgets(u,v)<bestDistance then
+set best=v
+set bestDistance=DistanceBetweenWidgets(u,v)
+endif
+endloop
+return best
+endfunction
 function AiSiegeUpdate takes integer side returns nothing
 local integer playerId=side*6+1
 local integer enemyAlive=0
 local integer e=7-side*6
 local unit u
 local unit building
+local unit creep
+local boolean tanky
 loop
 exitwhen e>11-side*6
 if AiPlanHeroAlive(e)then
@@ -776,14 +815,28 @@ endloop
 loop
 exitwhen playerId>side*6+5
 set u=TrackedSideUnit[playerId]
-set AiPressSafe[playerId]=false
 set AiSiegeOn[playerId]=false
 set building=null
+set creep=null
 if AiExpOn(22,playerId)and AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and(AiPlanMode[side]==1 or enemyAlive==0)and not AiFightIn[playerId]and not AiDefHeld[playerId]and(PlayerLaneRole[playerId]==1 or PlayerLaneRole[playerId]==9)and not AiEnemyHeroWithin(side,GetUnitX(u),GetUnitY(u),1600.)then
 set AiSiegeOn[playerId]=true
-set AiPressSafe[playerId]=GetUnitLifePercent(u)>=25. and GetWidgetLife(u)>=250.
+set tanky=GetUnitLifePercent(u)>=60. and GetHeroLevel(u)>=11
 set building=AiSiegeBuilding(u,side)
-if building!=null and AiPressSafe[playerId]and(not IsUnitType(building,UNIT_TYPE_RANGED_ATTACKER)or AiSiegeCreeps(building,side)>=2 or(GetUnitLifePercent(u)>=60. and GetHeroLevel(u)>=11))then
+if building!=null and not(GetUnitLifePercent(u)>=25. and GetWidgetLife(u)>=250. and(not IsUnitType(building,UNIT_TYPE_RANGED_ATTACKER)or AiSiegeCreeps(building,side)>=2 or tanky))then
+set building=null
+endif
+set creep=AiSiegeWave(u,side)
+if creep!=null and not tanky and not AiSiegeTowerOk(u,GetUnitX(creep),GetUnitY(creep),side)then
+set creep=null
+endif
+if creep!=null and(building==null or not IsUnitType(building,UNIT_TYPE_RANGED_ATTACKER)or DistanceBetweenWidgets(u,creep)<DistanceBetweenWidgets(u,building))then
+set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerId],ElapsedGameSeconds+1.2)
+if GetUnitCurrentOrder(u)<852000 and GetUnitCurrentOrder(u)!=851983 and ElapsedGameSeconds>=AiSiegeOrderAt[playerId]then
+set AiSiegeOrderAt[playerId]=ElapsedGameSeconds+1.
+call IssuePointOrderById(u,851983,GetUnitX(creep),GetUnitY(creep))
+call AiExpHit(22,playerId)
+endif
+elseif building!=null then
 set AiPlayerTimeThreshold[832+playerId]=RMaxBJ(AiPlayerTimeThreshold[832+playerId],ElapsedGameSeconds+1.2)
 if GetUnitCurrentOrder(u)<852000 and(GetUnitCurrentOrder(u)!=851983 or AiSiegeTarget[playerId]!=building)and ElapsedGameSeconds>=AiSiegeOrderAt[playerId]then
 set AiSiegeOrderAt[playerId]=ElapsedGameSeconds+1.
@@ -791,8 +844,6 @@ set AiSiegeTarget[playerId]=building
 call IssueTargetOrderById(u,851983,building)
 call AiExpHit(22,playerId)
 endif
-else
-set building=null
 endif
 endif
 if building==null then
@@ -802,6 +853,7 @@ set playerId=playerId+1
 endloop
 set u=null
 set building=null
+set creep=null
 endfunction
 function AiPlanCollectTowers takes integer side returns nothing
 local unit u

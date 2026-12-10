@@ -28,7 +28,8 @@ EXPERIMENTS = {1: "X1 no stacked disables", 2: "X2 keep low-HP retreat", 4: "X4 
                16: "X16 leave a human's lane alone", 17: "X17 disable first, hold AoE ults",
                18: "X18 fall back from unseen enemies", 19: "X19 no idle pacing in lane",
                20: "X20 press an advantage: push", 21: "X21 teleport instead of long walks",
-               22: "X22 siege: take buildings when pushing"}
+               22: "X22 siege: clear the wave, hit the building",
+               23: "X23 heal only when threatened"}
 PLAN_MODES = {0: "farm", 1: "group push", 2: "defend"}
 PLAN_WHY = {1: "strength lead", 2: "numbers lead", 3: "late game", 4: "enemy dead", 5: "gold lead", 7: "enemy push"}
 AI_STATES = {0: "init", 1: "lane/push", 2: "to fountain", 3: "defend", 4: "hold defense", 9: "gank", 10: "jungle", 11: "roshan"}

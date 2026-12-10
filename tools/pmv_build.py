@@ -216,8 +216,9 @@ EDITS = [
      "if AiExpOn(19,O5)and not AiSiegeOn[O5]then\ncall IssueImmediateOrderById(GSG,851993)\n"
      "set AiPlayerTimeThreshold[496+O5]=RMaxBJ(AiPlayerTimeThreshold[496+O5],ElapsedGameSeconds+2.)\ncall AiExpHit(19,O5)\nelse\n"
      "set kl=GetRandomReal(.0,360.)*bj_DEGTORAD\ncall IssuePointOrderById(GSG,851986,GetUnitX(GSG)+GetRandomReal(50.,90.)*Cos(kl),GetUnitY(GSG)+GetRandomReal(50.,90.)*Sin(kl))\nendif\n"),
-    # X22: during a group push (or with every enemy hero dead) and no enemy hero within 1600, a hero above 25% HP and
-    # 250 HP is not "low HP or mana" (the base check sends heroes below 8% mana home, e.g. Sven with lifesteal mid-push).
+    # X23: a hero with no threat around it (pmv/combat.j AiThreatUpdate: no visible enemy hero within 1600, no unseen one
+    # that could have reached it, no enemy tower within 800) and above 20% / 200 HP is not "low HP or mana". The base check
+    # sends heroes home below 8% mana or 35% HP even with every enemy dead (e.g. Sven with lifesteal mid-push).
     # The base function's parameter keeps its PMV name `it`.
     ("IsHeroLowHealthOrMana", "return((IsUnitType(it,UNIT_TYPE_HERO))",
      "if AiPressSafe[GetPlayerId(GetOwningPlayer(it))]and it==TrackedSideUnit[GetPlayerId(GetOwningPlayer(it))]then\nreturn false\nendif\n"
@@ -468,7 +469,8 @@ EXPERIMENT_NOTES = """| id | change |
 | X19 | no idle pacing: hold position instead of the base AI's random steps while laning |
 | X20 | press an advantage: group push when an enemy hero is dead for 20+ s more, or on a 15% net worth lead |
 | X21 | teleport instead of long walks (lane changes, defence, fountain to lane) |
-| X22 | siege: in a group push no last hits, attack the nearest enemy building with creep cover, do not go home for low mana when no enemy is near |"""
+| X22 | siege: in a group push no last hits; clear the wave fast, then hit the nearest building (towers with creep cover) |
+| X23 | heal only when threatened: no trip home for low HP/mana while no enemy hero or tower can reach the hero (above 20% HP) |"""
 
 
 def git(*args):

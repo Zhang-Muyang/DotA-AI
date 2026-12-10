@@ -105,6 +105,49 @@ set enemyId=enemyId+1
 endloop
 return power
 endfunction
+function AiThreatUpdate takes integer side returns nothing
+local integer playerId=side*6+1
+local integer e
+local unit u
+local unit v
+local boolean safe
+loop
+exitwhen playerId>side*6+5
+set u=TrackedSideUnit[playerId]
+set safe=AiExpOn(23,playerId)and AiPlanHeroAlive(playerId)and GetPlayerController(Player(playerId))==MAP_CONTROL_COMPUTER and GetUnitLifePercent(u)>=20. and GetWidgetLife(u)>=200. and not AiFightIn[playerId]
+if safe then
+set e=(1-side)*6+1
+loop
+exitwhen e>(1-side)*6+5 or not safe
+if AiPlanHeroAlive(e)and IsUnitVisible(TrackedSideUnit[e],AiPlanBasePlayer(side))and IsUnitInRange(TrackedSideUnit[e],u,1600.)then
+set safe=false
+elseif AiMissingReach(side,e,GetUnitX(u),GetUnitY(u),1500.,15.)then
+set safe=false
+endif
+set e=e+1
+endloop
+endif
+if safe then
+call GroupClear(AiX9Group)
+call GroupEnumUnitsInRange(AiX9Group,GetUnitX(u),GetUnitY(u),800.,null)
+loop
+set v=FirstOfGroup(AiX9Group)
+exitwhen v==null
+call GroupRemoveUnit(AiX9Group,v)
+if IsUnitType(v,UNIT_TYPE_STRUCTURE)and IsUnitType(v,UNIT_TYPE_RANGED_ATTACKER)and IsUnitEnemy(v,Player(playerId))and GetWidgetLife(v)>.405 then
+set safe=false
+endif
+endloop
+endif
+if safe and not AiPressSafe[playerId]and IsHeroLowHealthOrMana(u)then
+call AiExpHit(23,playerId)
+endif
+set AiPressSafe[playerId]=safe
+set playerId=playerId+1
+endloop
+set u=null
+set v=null
+endfunction
 function AiCtrlOpen takes integer side,unit targetUnit returns nothing
 local integer playerId=side*6+1
 local unit u
@@ -844,6 +887,8 @@ return
 endif
 call AiSeenUpdate(0)
 call AiSeenUpdate(1)
+call AiThreatUpdate(0)
+call AiThreatUpdate(1)
 call AiFightUpdate(0)
 call AiFightUpdate(1)
 call AiGankWatch(0)
