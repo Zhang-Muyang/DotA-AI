@@ -180,9 +180,12 @@ EDITS = [
     # Scourge's own score.
     ("AiTryOrganizeGank", "if(sentinelScore>=3 and(MenuSelectionIndexA<4 and",
      "if(((sentinelScore>=3 and not AiExpOn(11,7))or(scourgeScore>=3 and AiExpOn(11,7)))and(MenuSelectionIndexA<4 and"),
-    ("AiTryOrganizeGank", "set tempK=0\nif scourgeReady then\n",
-     "if not AiPlanAllowGank(0)then\nset sentinelReady=false\nendif\nif not AiPlanAllowGank(1)then\nset scourgeReady=false\nendif\n"
-     "if(not sentinelReady)and(not scourgeReady)then\nreturn\nendif\nset tempK=0\nif scourgeReady then\n"),
+    # The organiser picks at most one gank per run from both sides' candidates. A side whose organiser is blocked still
+    # takes part in the random pick and only drops its own gank afterwards, so the other side ganks exactly as often
+    # as in the base map (blocking a side's readiness instead gave every pick to the other side).
+    ("AiTryOrganizeGank", "endloop\nif gankTargetId!=-1 then\n",
+     "endloop\nif gankTargetId!=-1 and not AiPlanAllowGank(1-AiExpTeam(gankTargetId))then\nreturn\nendif\n"
+     "if gankTargetId!=-1 then\n"),
     ("AiEvaluateHeroAbilityCast", "return false\nendif\ncall MoveLocation(TempScanLocation,GetUnitX(heroUnit),GetUnitY(heroUnit))\n",
      "return false\nendif\nif not AiPlanAllowJungle(playerId)then\nreturn false\nendif\n"
      "call MoveLocation(TempScanLocation,GetUnitX(heroUnit),GetUnitY(heroUnit))\n"),
